@@ -50,6 +50,7 @@
     ],
     "test:bsn": [
       "php tests/BsnAtomicReloadTest.php",
+      "php tests/AccountJsonTest.php",
       "php tests/BsnManageDataSemanticServiceTest.php",
       "php tests/TokenLabelFormatterTest.php",
       "php tests/TokenLinkMetadataTest.php",

@@ -167,28 +167,32 @@ class Account implements JsonSerializable
     //endregion Self-presentation
 
     /**
+     * @param list<string>|null $names
      * @return Tag[]
      */
-    public function getOutcomeTags(): array
+    public function getOutcomeTags(?array $names = null): array
     {
         $this->sortLinks();
-        $tags = [];
-        foreach ($this->outcome_tags as $items) {
-            $tags[] = $items[0]->getTag();
-        }
-
-        return $tags;
+        return $this->linkTags($this->outcome_tags, $names);
     }
 
     /**
+     * @param list<string>|null $names
      * @return Tag[]
      */
-    public function getIncomeTags(): array
+    public function getIncomeTags(?array $names = null): array
     {
         $this->sortLinks();
+        return $this->linkTags($this->income_tags, $names);
+    }
+
+    private function linkTags(array $links_by_name, ?array $names): array
+    {
         $tags = [];
-        foreach ($this->income_tags as $items) {
-            $tags[] = $items[0]->getTag();
+        foreach ($links_by_name as $name => $items) {
+            if ($names === null || in_array($name, $names, true)) {
+                $tags[] = $items[0]->getTag();
+            }
         }
 
         return $tags;

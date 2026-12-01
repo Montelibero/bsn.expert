@@ -16,6 +16,7 @@ use Montelibero\BSN\Tag;
 use Montelibero\BSN\WebApp;
 use Pecee\SimpleRouter\SimpleRouter;
 use Soneso\StellarSDK\Asset;
+use Soneso\StellarSDK\Responses\Account\AccountResponse;
 use Soneso\StellarSDK\Responses\Asset\AssetResponse;
 use Soneso\StellarSDK\StellarSDK;
 use Twig\Environment;
@@ -138,15 +139,27 @@ class AccountsController implements RefreshDataCodeInterface
             }
         }
 
-        $is_contact = false;
-        $is_logged = false;
-        if ($this->CurrentUser->isAuthorized()) {
-            $is_logged = true;
-            $is_contact = $this->CurrentContacts->isContact($Account);
+        $is_json = ($_SERVER['HTTP_ACCEPT'] ?? '') === 'application/json' || ($_GET['format'] ?? '') === 'json';
+        $is_logged = $this->CurrentUser->isAuthorized();
+        $issued_tokens_refresh_scope = self::ISSUED_TOKENS_REFRESH_SCOPE_PREFIX . $id;
+        if ($is_logged && $this->isRefreshDataRequested($issued_tokens_refresh_scope)) {
+            $this->fetchIssuedTokensSnapshot($id, true);
+            SimpleRouter::response()->redirect($this->getRefreshDataRedirectUri(), 302);
+            return null;
+        }
+
+        $filter_names = null;
+        $tag_name = $_GET['tag'] ?? null;
+        if ($is_json && is_string($tag_name) && BSN::validateTagNameFormat($tag_name)) {
+            $filter_names = [$tag_name];
+            $PairTag = $this->BSN->getTag($tag_name)?->getPair();
+            if ($PairTag) {
+                $filter_names[] = $PairTag->getName();
+            }
         }
 
         $income_tags = [];
-        foreach ($Account->getIncomeTags() as $Tag) {
+        foreach ($Account->getIncomeTags($filter_names) as $Tag) {
             $Pair = $Tag->getPair();
             $tag_data = [
                 'name' => $Tag->getName(),
@@ -165,7 +178,7 @@ class AccountsController implements RefreshDataCodeInterface
         WebApp::semantic_sort_keys($income_tags, $this::$sort_tags_example);
 
         $outcome_tags = [];
-        foreach ($Account->getOutcomeTags() as $Tag) {
+        foreach ($Account->getOutcomeTags($filter_names) as $Tag) {
             $Pair = $Tag->getPair();
             $tag_data = [
                 'name' => $Tag->getName(),
@@ -189,26 +202,42 @@ class AccountsController implements RefreshDataCodeInterface
             ];
         }, $Account->getSignatures());
 
-        $TokensController = $this->Container->get(TokensController::class);
+        $horizon = $this->fetchHorizonAccountData($id);
+        $multisig = $this->serializeMultisig($horizon === null ? $Account->getMultisig() : $horizon['multisig']);
+        $multisig_participations = $this->serializeMultisigParticipations($Account->getMultisigParticipations());
 
-        $issued_tokens_refresh_scope = self::ISSUED_TOKENS_REFRESH_SCOPE_PREFIX . $Account->getId();
-        $can_refresh_issued_tokens = $this->CurrentUser->isAuthorized();
-        $force_issued_tokens_refresh = $can_refresh_issued_tokens
-            && $this->isRefreshDataRequested($issued_tokens_refresh_scope);
-        $issued_tokens_snapshot = $this->fetchIssuedTokensSnapshot(
-            $Account->getId(),
-            $force_issued_tokens_refresh
-        );
-        $issued_tokens = $this->applyIssuedTokenLinkMetadata(
-            $issued_tokens_snapshot['items'],
-            $TokensController
-        );
-        $this->TomlImageManager->applyTokenImages($issued_tokens);
+        if ($is_json) {
+            $income_links_count = $this->countTagLinks($income_tags);
+            $outcome_links_count = $this->countTagLinks($outcome_tags);
 
-        if ($force_issued_tokens_refresh) {
-            SimpleRouter::response()->redirect($this->getRefreshDataRedirectUri(), 302);
-            return null;
+            $result = [
+                'account' => $this->CurrentContacts->serialize($Account),
+                'self_presentation' => [
+                    'name' => $Account->getName(),
+                    'about' => $Account->getAbout(),
+                    'website' => $Account->getWebsite(),
+                ],
+                'links' => [
+                    'outcome' => $outcome_tags,
+                    'income' => $income_tags,
+                ],
+                'links_count' => [
+                    'outcome' => $outcome_links_count,
+                    'income' => $income_links_count,
+                ],
+                'multisig' => $multisig,
+                'multisig_participations' => $multisig_participations,
+                'signatures' => $signatures,
+            ];
+
+            header('Content-type: application/json');
+            return json_encode($result, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         }
+
+        $TokensController = $this->Container->get(TokensController::class);
+        $issued_tokens_snapshot = $this->fetchIssuedTokensSnapshot($id, false);
+        $issued_tokens = $this->applyIssuedTokenLinkMetadata($issued_tokens_snapshot['items'], $TokensController);
+        $this->TomlImageManager->applyTokenImages($issued_tokens);
 
         $base_assets = [
             "EURMTL-GACKTN5DAZGWXRWB2WLM6OPBDHAMT6SJNGLJZPQMEZBUR4JUGBX2UK7V",
@@ -237,14 +266,28 @@ class AccountsController implements RefreshDataCodeInterface
                 'is_known' => true,
             ];
         }
-        $multisig = $this->serializeMultisig($Account->getMultisig());
-        $fresh_account_data = $this->refreshAccountData($Account->getId(), $balances, $multisig, $TokensController);
-        $balances = $fresh_account_data['balances'];
-        $multisig = $fresh_account_data['multisig'];
+        $lookup_known_tokens = true;
+        foreach ($horizon['balances'] ?? [] as $asset_name => $amount) {
+            [$code, $issuer] = array_pad(explode('-', $asset_name, 2), 2, null);
+            $balances[$asset_name]['code'] = $code;
+            $balances[$asset_name]['issuer'] = $issuer;
+            $balances[$asset_name]['amount'] = $amount;
+            if ($issuer === null || !$lookup_known_tokens || !empty($balances[$asset_name]['is_known'])) {
+                continue;
+            }
+            try {
+                $known_token = $TokensController->getKnownTokenByCode($code);
+            } catch (\Exception) {
+                // The token directory is optional for displaying a live balance.
+                $lookup_known_tokens = false;
+                continue;
+            }
+            if (($known_token['issuer'] ?? null) === $issuer) {
+                $balances[$asset_name]['is_known'] = true;
+            }
+        }
 
         $display_balances = $this->isDisplayBalances($Account, $balances, $base_assets);
-        $multisig_participations = $this->serializeMultisigParticipations($Account->getMultisigParticipations());
-
         // Сортировка $balances: is_known === true идут в начало, остальные в конец, при равенстве — по code
         uasort($balances, function($a, $b) {
             $a_known = isset($a['is_known']) && $a['is_known'];
@@ -256,44 +299,6 @@ class AccountsController implements RefreshDataCodeInterface
         });
         WebApp::semantic_sort_keys($balances, $base_assets);
         $this->TomlImageManager->applyTokenImages($balances);
-
-        if (($_SERVER['HTTP_ACCEPT'] ?? null) === 'application/json' || ($_GET['format'] ?? '') === 'json') {
-            if (!empty($_GET['tag']) && BSN::validateTagNameFormat($_GET['tag'])) {
-                $FilterTag = $this->BSN->makeTagByName($_GET['tag']);
-                $FilterPairTag = $FilterTag->getPair();
-                $filter_tags = function ($key) use ($FilterTag, $FilterPairTag) {
-                    return $key === $FilterTag->getName() || ($FilterPairTag && $key === $FilterPairTag->getName());
-                };
-                $outcome_tags = array_filter($outcome_tags, $filter_tags, ARRAY_FILTER_USE_KEY);
-                $income_tags = array_filter($income_tags, $filter_tags, ARRAY_FILTER_USE_KEY);
-            }
-
-            $income_links_count = $this->countTagLinks($income_tags);
-            $outcome_links_count = $this->countTagLinks($outcome_tags);
-
-            $result = [
-                'account' => $this->CurrentContacts->serialize($Account),
-                'self_presentation' => [
-                    'name' => $Account->getName(),
-                    'about' => $Account->getAbout(),
-                    'website' => $Account->getWebsite(),
-                ],
-                'links' => [
-                    'outcome' => $outcome_tags,
-                    'income' => $income_tags,
-                ],
-                'links_count' => [
-                    'outcome' => $outcome_links_count,
-                    'income' => $income_links_count,
-                ],
-                'multisig' => $multisig,
-                'multisig_participations' => $multisig_participations,
-                'signatures' => $signatures,
-            ];
-            
-            header('Content-type: application/json');
-            return json_encode($result, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        }
 
         $timetoken = null;
         if ($code = $Account->getProfileSingleItem('TimeTokenCode')) {
@@ -341,7 +346,7 @@ class AccountsController implements RefreshDataCodeInterface
             'display_name' => $this->CurrentContacts->getDisplayName($Account),
             'username' => $Account->getUsername(),
             'is_logged' => $is_logged,
-            'is_contact' => $is_contact,
+            'is_contact' => $is_logged && $this->CurrentContacts->isContact($Account),
             'telegram_username' => $Account->getTelegramUsername(),
             'name' => $Account->getName(),
             'account_image' => $account_image,
@@ -364,7 +369,7 @@ class AccountsController implements RefreshDataCodeInterface
             'issued_tokens_cache' => $issued_tokens_snapshot,
             'issued_tokens_refresh' => $this->buildRefreshDataContext(
                 $issued_tokens_refresh_scope,
-                $can_refresh_issued_tokens
+                $is_logged
             ),
             'balances' => $balances,
             'display_balances' => $display_balances,
@@ -734,41 +739,34 @@ class AccountsController implements RefreshDataCodeInterface
         ];
     }
 
-    private function refreshAccountData(
-        string $id,
-        array $balances,
-        ?array $multisig,
-        TokensController $TokensController
-    ): array
+    private function fetchHorizonAccountData(string $id): ?array
     {
-        $cache_key = 'account_refresh_' . $id;
+        $cache_key = 'account_horizon_v2_' . $id;
         $cached = apcu_fetch($cache_key, $cache_hit);
-        if ($cache_hit && is_array($cached)) {
-            return [
-                'balances' => $cached['balances'] ?? $balances,
-                'multisig' => $cached['multisig'] ?? $multisig,
-            ];
+        if ($cache_hit) {
+            return $cached;
         }
 
         try {
             $StellarAccount = $this->Stellar->requestAccount($id);
-            $this->applyBalancesFromHorizon($StellarAccount, $balances, $TokensController);
-            $multisig = $this->buildMultisigFromHorizon($StellarAccount);
-            apcu_store($cache_key, [
+            $balances = [];
+            foreach ($StellarAccount->getBalances() as $Asset) {
+                if ($Asset->getAssetType() === Asset::TYPE_NATIVE) {
+                    $balances['XLM'] = (float) $Asset->getBalance();
+                } elseif ($Asset->getAssetCode()) {
+                    $balances[$Asset->getAssetCode() . '-' . $Asset->getAssetIssuer()] = (float) $Asset->getBalance();
+                }
+            }
+            $data = [
                 'balances' => $balances,
-                'multisig' => $multisig,
-            ], 60 * 60);
-        } catch (\Exception $E) {
-            apcu_store($cache_key, [
-                'balances' => $balances,
-                'multisig' => $multisig,
-            ], 60 * 5);
+                'multisig' => $this->getHorizonMultisig($StellarAccount),
+            ];
+            apcu_store($cache_key, $data, 3600);
+            return $data;
+        } catch (\Exception) {
+            apcu_store($cache_key, null, 300);
+            return null;
         }
-
-        return [
-            'balances' => $balances,
-            'multisig' => $multisig,
-        ];
     }
 
     /**
@@ -803,7 +801,7 @@ class AccountsController implements RefreshDataCodeInterface
         $med_threshold = (int) ($multisig['thresholds'][1] ?? 0);
         $signers = array_map(function (array $signer) use ($med_threshold): array {
             /** @var Account $SignerAccount */
-            $SignerAccount = $signer['account'];
+            $SignerAccount = $signer['account'] ?? $this->BSN->makeAccountById($signer['account_id']);
 
             return $this->CurrentContacts->serialize($SignerAccount) + [
                 'weight' => (int) ($signer['weight'] ?? 0),
@@ -849,38 +847,10 @@ class AccountsController implements RefreshDataCodeInterface
         }, $participations);
     }
 
-    private function applyBalancesFromHorizon($StellarAccount, array & $balances, TokensController $TokensController): void
-    {
-        foreach ($StellarAccount->getBalances()->toArray() as $Asset) {
-            if ($Asset->getAssetType() === Asset::TYPE_NATIVE) {
-                $asset_name = 'XLM';
-            } else {
-                if (!$Asset->getAssetCode()) {
-                    continue;
-                }
-                $asset_name = $Asset->getAssetCode() . '-' . $Asset->getAssetIssuer();
-            }
-            if (!array_key_exists($asset_name, $balances)) {
-                $balances[$asset_name] = [
-                    'code' => $Asset->getAssetType() === Asset::TYPE_NATIVE ? 'XLM' : $Asset->getAssetCode(),
-                ];
-            }
-            $balances[$asset_name]['amount'] = (float) $Asset->getBalance();
-            $balances[$asset_name]['issuer'] = $Asset->getAssetType() === Asset::TYPE_NATIVE ? null : $Asset->getAssetIssuer();
-            if ($asset_name !== 'XLM'
-                && ($kt = $TokensController->getKnownTokenByCode($balances[$asset_name]['code']))
-                && $kt['issuer'] === $Asset->getAssetIssuer()
-            ) {
-                $balances[$asset_name]['is_known'] = true;
-            }
-        }
-    }
-
-    private function buildMultisigFromHorizon($StellarAccount): ?array
+    private function getHorizonMultisig(AccountResponse $StellarAccount): ?array
     {
         $signers = [];
         $master_key = 0;
-        $med_threshold = (int) $StellarAccount->getThresholds()->getMedThreshold();
         foreach ($StellarAccount->getSigners() as $Signer) {
             if ($Signer->getType() !== 'ed25519_public_key') {
                 continue;
@@ -896,33 +866,21 @@ class AccountsController implements RefreshDataCodeInterface
                 continue;
             }
 
-            $signers[] = $this->CurrentContacts->serialize($this->BSN->makeAccountById($Signer->getKey())) + [
-                'weight' => $weight,
-                'can_sign_alone' => $weight >= $med_threshold,
-            ];
+            $signers[] = ['account_id' => $Signer->getKey(), 'weight' => $weight];
         }
 
         if (!$signers) {
             return null;
         }
 
-        usort($signers, function (array $a, array $b): int {
-            $weight_comparison = ((int) ($b['weight'] ?? 0)) <=> ((int) ($a['weight'] ?? 0));
-            if ($weight_comparison !== 0) {
-                return $weight_comparison;
-            }
-
-            return strcmp((string) ($a['id'] ?? ''), (string) ($b['id'] ?? ''));
-        });
-
+        $Thresholds = $StellarAccount->getThresholds();
         return [
             'thresholds' => [
-                'low' => (int) $StellarAccount->getThresholds()->getLowThreshold(),
-                'med' => $med_threshold,
-                'high' => (int) $StellarAccount->getThresholds()->getHighThreshold(),
+                $Thresholds->getLowThreshold(),
+                $Thresholds->getMedThreshold(),
+                $Thresholds->getHighThreshold(),
             ],
             'master_key' => $master_key,
-            'master_key_can_sign_alone' => $master_key >= $med_threshold,
             'signers' => $signers,
         ];
     }
