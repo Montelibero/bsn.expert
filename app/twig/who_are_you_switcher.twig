@@ -14,10 +14,14 @@
         <span class="panel-icon {% if is_current %}has-text-primary{% endif %}">
             <i class="fa-solid fa-{{ is_current ? 'check' : 'user' }}" aria-hidden="true"></i>
         </span>
-        <span class="is-flex is-flex-direction-column is-flex-grow-1">
-            <a
-                href="/preferences?current_account={{ option.id|url_encode }}{% if ca_key %}&ca_key={{ ca_key|url_encode }}{% endif %}&return_to={{ return_to|url_encode }}"
-            >{{ option.display_name }}</a>
+        <div class="is-flex is-flex-direction-column is-flex-grow-1">
+            <form action="/preferences" method="post">
+                <input type="hidden" name="return_to" value="{{ return_to|e('html_attr') }}">
+                {% if ca_key %}
+                <input type="hidden" name="ca_key" value="{{ ca_key|e('html_attr') }}">
+                {% endif %}
+                <button type="submit" class="pseudo-link" name="current_account" value="{{ option.id|e('html_attr') }}">{{ option.display_name }}</button>
+            </form>
             <span class="is-size-7 has-text-grey">
                 <a href="{% if option.username %}/@{{ option.username }}{% else %}/accounts/{{ option.id }}{% endif %}">
                     {{ 'who_are_you.switcher.account_link'|trans }}
@@ -35,7 +39,7 @@
                 {{ 'preferences.current_account.tags.history'|trans }}
                 {% endif %}
             </span>
-        </span>
+        </div>
         {% if can_remove %}
         <form class="ml-2" action="/who_are_you/ignore_option" method="post">
             <input type="hidden" name="account_id" value="{{ option.id|e('html_attr') }}">
@@ -62,7 +66,7 @@
 </div>
 {% endif %}
 
-<form action="/preferences" method="get">
+<form action="/preferences" method="post">
     <input type="hidden" name="return_to" value="{{ return_to|e('html_attr') }}">
     {% if ca_key %}
     <input type="hidden" name="ca_key" value="{{ ca_key|e('html_attr') }}">

@@ -111,7 +111,9 @@ $Images = new class($Mongo, 'test') extends StellarTomlImageManager {
     public int $reads = 0;
     public function applyTokenImages(array &$tokens): void { $this->reads++; }
 };
-$Twig = new Environment(new ArrayLoader(['account_page.twig' => '{{ balances|json_encode|raw }}']));
+$Twig = new Environment(new ArrayLoader([
+    'account_page.twig' => '{{ [balances, selected_tags_tab, income_tab_url, outcome_tab_url]|json_encode|raw }}',
+]));
 $Controller = new AccountsController($BSN, $Twig, $SDK, $Container, $User, $Contacts, $Images, $Cache, $Session);
 $read = static function (array $query, string $accept = '') use ($Controller, $Account): array {
     $_GET = $query;
@@ -144,8 +146,6 @@ checkAccountJson($read(['format' => 'json', 'tag' => '123'])['links_count'] === 
 checkAccountJson($SDK->reads === 1, 'Warm JSON requests must reuse the Horizon result.');
 checkAccountJson($Cache->reads === 0 && $Images->reads === 0, 'JSON must skip issued tokens and image lookups.');
 
-$_GET = [];
-$_SERVER['HTTP_ACCEPT'] = 'text/html';
 $Container->set(TokensController::class, new class extends TokensController {
     public function __construct() {}
     public function getKnownTokenByCode(string $code): ?array
@@ -153,9 +153,19 @@ $Container->set(TokensController::class, new class extends TokensController {
         throw new \RuntimeException('Token directory unavailable');
     }
 });
-$balances = json_decode($Controller->Account($Account->getId()), true, flags: JSON_THROW_ON_ERROR);
+[$balances, $active, $income, $outcome] = $read([], 'text/html');
 checkAccountJson($balances['TEST-' . $Peer->getId()]['amount'] === 8 && $SDK->reads === 1,
     'HTML after JSON must reuse live balances even if the token directory is unavailable.');
+$path = '/accounts/' . $Account->getId();
+checkAccountJson([$active, $income, $outcome] === ['income', $path, $path . '?show_tab=outcome'],
+    'An unnamed account must link straight to each tab and omit the default tab parameter.');
+
+$Account->setUsername('alice');
+foreach (['income', 'outcome'] as $tab) {
+    [, $active, $income, $outcome] = $read(['tag' => 'Like', 'show_tab' => $tab], 'text/html');
+    checkAccountJson([$active, $income, $outcome] === [$tab, '/@alice?tag=Like', '/@alice?tag=Like&show_tab=outcome'],
+        'Named account tabs must preserve the filter and honor old explicit tab URLs.');
+}
 
 $GLOBALS['account_json_cache'] = [];
 $horizon['signers'] = [];

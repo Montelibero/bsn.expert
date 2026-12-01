@@ -338,6 +338,7 @@ class AccountsController implements RefreshDataCodeInterface
             $account_image = $account_images[0]['public_path'] ?? null;
         }
 
+        $account_path = self::getAccountPagePath($Account);
         $Template = $this->Twig->load('account_page.twig');
         return $Template->render([
             'canonical_url' => SimpleRouter::getUrl('account', ['id' => $Account->getId()]),
@@ -358,8 +359,8 @@ class AccountsController implements RefreshDataCodeInterface
             'income_tags' => $income_tags,
             'outcome_tags' => $outcome_tags,
             'selected_tags_tab' => $selected_tags_tab,
-            'income_tab_url' => $this->buildAccountTabUrl($Account->getId(), 'income'),
-            'outcome_tab_url' => $this->buildAccountTabUrl($Account->getId(), 'outcome'),
+            'income_tab_url' => $this->buildAccountTabUrl($account_path, 'income'),
+            'outcome_tab_url' => $this->buildAccountTabUrl($account_path, 'outcome'),
             'income_links_count' => $income_links_count,
             'outcome_links_count' => $outcome_links_count,
             'show_unknown_tags' => $show_unknown_tags,
@@ -417,15 +418,17 @@ class AccountsController implements RefreshDataCodeInterface
         return ($_GET['show_tab'] ?? '') === 'outcome' ? 'outcome' : 'income';
     }
 
-    private function buildAccountTabUrl(string $accountId, string $tab): string
+    private function buildAccountTabUrl(string $account_path, string $tab): string
     {
         $query = $_GET;
-        $query['show_tab'] = $tab;
+        if ($tab === 'income') {
+            unset($query['show_tab']);
+        } else {
+            $query['show_tab'] = $tab;
+        }
 
-        $path = SimpleRouter::getUrl('account', ['id' => $accountId]);
         $query_string = http_build_query($query);
-
-        return $path . ($query_string !== '' ? '?' . $query_string : '');
+        return $account_path . ($query_string !== '' ? '?' . $query_string : '');
     }
 
     public function isMtlaProgramAccount(Account $Account): bool

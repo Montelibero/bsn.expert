@@ -8,6 +8,7 @@ if ($base_url === '') {
     exit(2);
 }
 
+$account_id = 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF';
 $checks = [
     ['path' => '/health', 'status' => 200, 'json_status' => 'ok'],
     ['path' => '/', 'status' => 200],
@@ -159,6 +160,37 @@ $checks = [
         'status' => 200,
         'body_contains' => 'href="/who_are_you?return_to=%2Ftools%2Fpayment"',
         'body_not_contains' => '%2Fwho_are_you%3Freturn_to',
+        'absent_response_headers' => ['set-cookie'],
+    ],
+    [
+        'path' => '/who_are_you/modal',
+        'status' => 200,
+        'body_contains' => 'action="/preferences" method="post"',
+        'absent_response_headers' => ['set-cookie'],
+    ],
+    [
+        'path' => '/preferences',
+        'method' => 'POST',
+        'use_cookie_jar' => true,
+        'request_body' => http_build_query(['current_account' => $account_id, 'return_to' => '/tools/payment?memo=1']),
+        'status' => 303,
+        'location' => '/tools/payment?memo=1&current_account=' . $account_id,
+    ],
+    [
+        'path' => '/preferences',
+        'method' => 'POST',
+        'use_cookie_jar' => true,
+        'request_body' => http_build_query([
+            'current_account' => 'GBAFR44OY2EXAVZ6TL3ENEWEATKLHCKVGKQAZLZFWKUDYXVCLKOMZEIU',
+            'return_to' => '/tools/payment?memo=1&current_account=' . $account_id . '#form',
+        ]),
+        'status' => 303,
+        'location' => '/tools/payment?memo=1#form',
+    ],
+    [
+        'path' => '/preferences?' . http_build_query(['current_account' => $account_id, 'return_to' => 'https://example.invalid/away']),
+        'status' => 302,
+        'location' => '/',
     ],
     [
         'path' => '/telegram/webhook',
@@ -209,6 +241,8 @@ foreach (['/.env.production', '/.git/config', '/wp-login.php', '/phpinfo.php', '
 }
 
 $errors = [];
+$cookie_jar = curl_share_init();
+curl_share_setopt($cookie_jar, CURLSHOPT_SHARE, CURL_LOCK_DATA_COOKIE);
 foreach ($checks as $check) {
     $headers = [];
     $header_counts = [];
@@ -218,6 +252,10 @@ foreach ($checks as $check) {
         continue;
     }
 
+    if ($check['use_cookie_jar'] ?? false) {
+        curl_setopt($Curl, CURLOPT_SHARE, $cookie_jar);
+        curl_setopt($Curl, CURLOPT_COOKIEFILE, '');
+    }
     curl_setopt_array($Curl, [
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_FOLLOWLOCATION => false,
@@ -302,6 +340,10 @@ foreach ($checks as $check) {
         $actual_query = parse_url($location, PHP_URL_QUERY);
         if ($actual_query !== null) {
             $actual_path .= '?' . $actual_query;
+        }
+        $fragment = parse_url($location, PHP_URL_FRAGMENT);
+        if (is_string($fragment)) {
+            $actual_path .= '#' . $fragment;
         }
         if ($actual_path !== $check['location']) {
             $errors[] = sprintf(

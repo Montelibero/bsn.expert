@@ -150,10 +150,9 @@ class WebApp
 
     public function Preferences(): ?string
     {
-        $Translator = $this->Container->get(Translator::class);
-
-        if (array_key_exists('current_account', $_GET)) {
-            $this->handleCurrentAccountPreference((string) $_GET['current_account']);
+        $current_account = $_POST['current_account'] ?? $_GET['current_account'] ?? null;
+        if ($current_account !== null) {
+            $this->handleCurrentAccountPreference(is_string($current_account) ? $current_account : '');
             return null;
         }
 
@@ -162,7 +161,7 @@ class WebApp
             return null;
         }
 
-        $current_language = $Translator->getLocale();
+        $current_language = $this->Container->get(Translator::class)->getLocale();
         $current_show_unknown_tags = $this->CurrentUser->getShowUnknownTags();
         $current_default_viewer = $this->resolveDefaultViewer();
 
@@ -229,21 +228,18 @@ class WebApp
     {
         $current_account = strtoupper(trim($current_account));
         $return_to = $this->resolveReturnToFromRequest('/');
+        $redirect_status = $_SERVER['REQUEST_METHOD'] === 'POST' ? 303 : 302;
 
         if ($current_account === '' || !$this->CurrentUser->setCurrentAccountId($current_account)) {
             $redirect_url = '/who_are_you?error=invalid_account_id&return_to=' . urlencode($return_to);
             if ($current_account !== '') {
                 $redirect_url .= '&current_account=' . urlencode($current_account);
             }
-            SimpleRouter::response()->redirect($redirect_url, 302);
+            SimpleRouter::response()->redirect($redirect_url, $redirect_status);
             return;
         }
 
-        if (!isset($_COOKIE[session_name()]) && $this->isCurrentAccountReturnTo($return_to)) {
-            $return_to = $this->appendQueryParameters($return_to, ['current_account' => $current_account]);
-        }
-
-        SimpleRouter::response()->redirect($return_to, 302);
+        SimpleRouter::response()->redirect($this->currentAccountReturnUrl($return_to, $current_account), $redirect_status);
     }
 
     private function resolveReturnToFromRequest(string $fallback = '/'): string
@@ -251,7 +247,7 @@ class WebApp
         return ReturnTo::getFromRequest($fallback, ['login', 'logout', 'who_are_you', 'preferences']);
     }
 
-    private function appendQueryParameters(string $url, array $parameters): string
+    private function currentAccountReturnUrl(string $url, string $current_account): string
     {
         $parts = parse_url($url);
         if ($parts === false) {
@@ -259,8 +255,14 @@ class WebApp
         }
 
         parse_str($parts['query'] ?? '', $query);
-        foreach ($parameters as $key => $value) {
-            $query[$key] = $value;
+        $has_session_cookie = isset($_COOKIE[session_name()]);
+        if (!isset($query['current_account']) && ($has_session_cookie || !$this->isCurrentAccountReturnTo($url))) {
+            return $url;
+        }
+        if ($has_session_cookie) {
+            unset($query['current_account']);
+        } else {
+            $query['current_account'] = $current_account;
         }
 
         $result = $parts['path'] ?? '/';
