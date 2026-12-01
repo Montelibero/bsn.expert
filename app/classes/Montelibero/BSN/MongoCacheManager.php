@@ -37,9 +37,6 @@ class MongoCacheManager
             return null;
         }
 
-        $this->incrementReadCount($key);
-        $doc['read_count'] = ((int) ($doc['read_count'] ?? 0)) + 1;
-
         return $this->normalizeEntry($doc);
     }
 
@@ -61,7 +58,6 @@ class MongoCacheManager
                 ],
                 '$setOnInsert' => [
                     'created_at' => $Now,
-                    'read_count' => 0,
                 ],
             ],
             ['upsert' => true]
@@ -76,7 +72,6 @@ class MongoCacheManager
             'updated_at_ts' => $Now->toDateTime()->getTimestamp(),
             'expires_at' => $expires_at?->toDateTime()->format('Y-m-d H:i:s'),
             'expires_at_ts' => $expires_at?->toDateTime()->getTimestamp(),
-            'read_count' => 0,
             'meta' => $meta,
             'data' => $data,
         ];
@@ -86,17 +81,6 @@ class MongoCacheManager
     {
         $Bulk = new BulkWrite();
         $Bulk->delete(['key' => $key], ['limit' => 1]);
-        $this->Mongo->executeBulkWrite($this->namespace(), $Bulk);
-    }
-
-    private function incrementReadCount(string $key): void
-    {
-        $Bulk = new BulkWrite();
-        $Bulk->update(
-            ['key' => $key],
-            ['$inc' => ['read_count' => 1]],
-            ['limit' => 1]
-        );
         $this->Mongo->executeBulkWrite($this->namespace(), $Bulk);
     }
 
@@ -114,7 +98,6 @@ class MongoCacheManager
             'updated_at_ts' => $updated_at instanceof UTCDateTime ? $updated_at->toDateTime()->getTimestamp() : null,
             'expires_at' => $expires_at instanceof UTCDateTime ? $expires_at->toDateTime()->format('Y-m-d H:i:s') : null,
             'expires_at_ts' => $expires_at instanceof UTCDateTime ? $expires_at->toDateTime()->getTimestamp() : null,
-            'read_count' => (int) ($doc['read_count'] ?? 0),
             'meta' => (array) ($doc['meta'] ?? []),
             'data' => $doc['data'] ?? null,
         ];
