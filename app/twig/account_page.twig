@@ -99,7 +99,7 @@
 {% set block_owner %}
 {% if owner_link and owner_link.has_pair %}
         {{ 'account_page.owner_account'|trans }}:<br>
-        {{ include('account_link.twig', {data: owner_link}, with_context = false) }}<br>
+        {{ include('account_link.twig', {data: owner_link, name: owner_link.display_name}, with_context = false) }}<br>
 {% endif %}
 {% endset %}
 
@@ -109,7 +109,7 @@
         {% for link in outcome_tags.OwnershipFull.links %}
                 {% if link.has_pair %}
                         {% if loop.last %}┕{% else %}┠{% endif %}
-                        {{ include('account_link.twig', {data: link}, with_context = false) }}<br>
+                        {{ include('account_link.twig', {data: link, name: link.display_name}, with_context = false) }}<br>
                 {% endif %}
         {% endfor %}
 {% endif %}
@@ -348,7 +348,7 @@
         {% for account_id, link in tag.links %}
                 <li>
                 {{ _self.pairing_marker(tag.pair, link.has_pair, tag.pair_strong) }}
-                {{ include('account_link.twig', {data: link}, with_context = false) }}
+                {{ include('account_link.twig', {data: link, name: link.display_name}, with_context = false) }}
                 </li>
         {% endfor %}
         </ul>
@@ -375,7 +375,7 @@
         {% for account_id, link in tag.links %}
                 <li>
                 {{ _self.pairing_marker(tag.pair, link.has_pair, tag.pair_strong) }}
-                {{ include('account_link.twig', {data: link}, with_context = false) }}
+                {{ include('account_link.twig', {data: link, name: link.display_name}, with_context = false) }}
                 </li>
         {% endfor %}
         </ul>
@@ -414,7 +414,7 @@
         <ul>
         {% for participation in multisig_participations %}
                 <li>
-                {{ include('account_link.twig', {data: participation.account}, with_context = false) }}
+                {{ include('account_link.twig', {data: participation.account, name: participation.account.display_name}, with_context = false) }}
                 <span class="tag is-small{% if participation.can_sign_alone %} is-success{% endif %}">
                         {{ participation.weight }} / {{ participation.med_threshold }}
                 </span>

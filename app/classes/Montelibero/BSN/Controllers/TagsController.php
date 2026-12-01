@@ -190,8 +190,8 @@ class TagsController
             $has_pair = $PairTag && in_array($SourceAccount, $TargetAccount->getOutcomeLinks($PairTag));
 
             $links[] = [
-                'source_account' => $SourceAccount->jsonSerialize(),
-                'target_account' => $TargetAccount->jsonSerialize(),
+                'source_account' => $SourceAccount,
+                'target_account' => $TargetAccount,
                 'has_pair' => $has_pair,
                 'pair_status_sort' => $has_pair ? 0 : ($is_pair_strong ? 2 : 1),
             ];

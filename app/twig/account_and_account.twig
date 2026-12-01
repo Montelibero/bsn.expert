@@ -23,11 +23,11 @@
         <thead>
         <tr>
             <th>
-                {{ include('account_link.twig', {data: account1}, with_context = false) }}
+                {{ include('account_link.twig', {data: account1, name: account1.display_name}, with_context = false) }}
             </th>
             <th>{{ 'account_and_account.link_direction'|trans }}</th>
             <th>
-                {{ include('account_link.twig', {data: account2}, with_context = false) }}
+                {{ include('account_link.twig', {data: account2, name: account2.display_name}, with_context = false) }}
             </th>
         </tr>
         </thead>
