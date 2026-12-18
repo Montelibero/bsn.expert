@@ -15,10 +15,10 @@ COPY fontawesome.json ./
 COPY tools/fontawesome ./tools/fontawesome
 RUN npm run fa_build
 
-FROM dunglas/frankenphp:1-php8.5-bookworm AS base
+FROM dunglas/frankenphp:1.14.2-php8.5-bookworm@sha256:ba10fed55d5d94f471524f30692a92ac7b44d6e4c1dee80e24254588af9683d9 AS base
 
-# Require the fixes for CVE-2026-109618 and CVE-2026-109619.
-RUN php -v && php -r 'exit(PHP_VERSION_ID >= 80512 ? 0 : 1);'
+# Require the security fixes shipped in PHP 8.5.14.
+RUN php -v && php -r 'exit(PHP_VERSION_ID >= 80514 ? 0 : 1);'
 
 WORKDIR /var/www/html
 
