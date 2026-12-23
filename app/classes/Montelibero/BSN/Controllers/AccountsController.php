@@ -161,6 +161,7 @@ class AccountsController implements RefreshDataCodeInterface
         $income_tags = [];
         foreach ($Account->getIncomeTags($filter_names) as $Tag) {
             $Pair = $Tag->getPair();
+            $paired_accounts = $Pair ? $Account->getOutcomeLinks($Pair) : [];
             $tag_data = [
                 'name' => $Tag->getName(),
                 'is_unknown' => (bool) $Tag->getCategory()?->isUnknown(),
@@ -170,7 +171,9 @@ class AccountsController implements RefreshDataCodeInterface
             ];
             foreach ($Account->getIncomeLinks($Tag) as $LinkAccount) {
                 $tag_data['links'][$LinkAccount->getId()] = [
-                    'has_pair' => $Pair && in_array($LinkAccount, $Account->getOutcomeLinks($Pair)),
+                    'has_pair' => !$is_json && $Pair && !$this->BSN->hasSnapshotRecord($id)
+                        ? null
+                        : in_array($LinkAccount, $paired_accounts, true),
                 ] + $this->CurrentContacts->serialize($LinkAccount);
             }
             $income_tags[$Tag->getName()] = $tag_data;
@@ -180,6 +183,7 @@ class AccountsController implements RefreshDataCodeInterface
         $outcome_tags = [];
         foreach ($Account->getOutcomeTags($filter_names) as $Tag) {
             $Pair = $Tag->getPair();
+            $paired_accounts = $Pair ? $Account->getIncomeLinks($Pair) : [];
             $tag_data = [
                 'name' => $Tag->getName(),
                 'is_unknown' => (bool) $Tag->getCategory()?->isUnknown(),
@@ -189,7 +193,9 @@ class AccountsController implements RefreshDataCodeInterface
             ];
             foreach ($Account->getOutcomeLinks($Tag) as $LinkAccount) {
                 $tag_data['links'][$LinkAccount->getId()] = [
-                    'has_pair' => $Pair && in_array($LinkAccount, $Account->getIncomeLinks($Pair)),
+                    'has_pair' => !$is_json && $Pair && !$this->BSN->hasSnapshotRecord($LinkAccount->getId())
+                        ? null
+                        : in_array($LinkAccount, $paired_accounts, true),
                 ] + $this->CurrentContacts->serialize($LinkAccount);
             }
             $outcome_tags[$Tag->getName()] = $tag_data;
@@ -588,7 +594,7 @@ class AccountsController implements RefreshDataCodeInterface
             $links[$Contact->getId()] = [
                 'contact' => $this->CurrentContacts->serialize($Contact),
                 'out' => true,
-                'in' => false,
+                'in' => $is_pair && !$this->BSN->hasSnapshotRecord($Contact->getId()) ? null : false,
             ];
         }
         foreach ($Account->getIncomeLinks($PairTag) as $Contact) {
@@ -597,7 +603,7 @@ class AccountsController implements RefreshDataCodeInterface
             } else {
                 $links[$Contact->getId()] = [
                     'contact' => $this->CurrentContacts->serialize($Contact),
-                    'out' => false,
+                    'out' => $is_pair && !$this->BSN->hasSnapshotRecord($Account->getId()) ? null : false,
                     'in' => true,
                 ];
             }

@@ -187,13 +187,19 @@ class TagsController
             }
             $SourceAccount = $Link->getSourceAccount();
             $TargetAccount = $Link->getTargetAccount();
-            $has_pair = $PairTag && in_array($SourceAccount, $TargetAccount->getOutcomeLinks($PairTag));
+            $has_pair = $PairTag && !$this->BSN->hasSnapshotRecord($TargetAccount->getId())
+                ? null
+                : $PairTag && in_array($SourceAccount, $TargetAccount->getOutcomeLinks($PairTag), true);
 
             $links[] = [
                 'source_account' => $SourceAccount,
                 'target_account' => $TargetAccount,
                 'has_pair' => $has_pair,
-                'pair_status_sort' => $has_pair ? 0 : ($is_pair_strong ? 2 : 1),
+                'pair_status_sort' => match ($has_pair) {
+                    true => 0,
+                    false => $is_pair_strong ? 2 : 1,
+                    null => 3,
+                },
             ];
         }
 

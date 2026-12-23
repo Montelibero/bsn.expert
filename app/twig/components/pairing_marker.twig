@@ -1,0 +1,14 @@
+{% macro marker(pair, has_pair, pair_strong) %}
+    {% if not pair %}
+        ⚪️
+    {% elseif has_pair is null %}
+        {% set label = 'account_page.pair.unknown'|trans({'%tag%': pair}) %}
+        <span class="pairing-unknown" role="img" title="{{ label }}" aria-label="{{ label }}">❔</span>
+    {% elseif has_pair %}
+        <span title="{{ 'account_page.pair.green'|trans }}: {{ pair }}">🟢</span>
+    {% elseif pair_strong %}
+        <span title="{{ 'account_page.pair.red'|trans }}: {{ pair }}">🔴</span>
+    {% else %}
+        <span title="{{ 'account_page.pair.yellow'|trans }}: {{ pair }}">🟡</span>
+    {% endif %}
+{% endmacro %}

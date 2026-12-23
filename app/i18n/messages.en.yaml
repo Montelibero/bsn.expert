@@ -510,6 +510,7 @@ account_page:
   show_unknown_tags: "Show %cnt% unknown tags"
   hide_unknown_tags: Hide unknown tags
   pair:
+    unknown: Cannot check the reciprocal %tag% tag. This account has no record in the snapshot.
     green: Matching confirmation tag found
     yellow: No matching confirmation tag
     red: Missing expected confirmation tag

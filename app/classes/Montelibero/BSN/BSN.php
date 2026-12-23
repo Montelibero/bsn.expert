@@ -12,6 +12,8 @@ class BSN
 
     /** @var Account[] */
     private array $accounts = [];
+    /** @var array<string, true> Accounts with their own record in the loaded snapshot. */
+    private array $snapshot_account_ids = [];
     /** @var Tag[] */
     private array $tags = [];
     /** @var TagCategory[] */
@@ -101,6 +103,7 @@ class BSN
         $this->clearLoadedData();
 
         foreach ($json['accounts'] as $account_id => $data) {
+            $this->snapshot_account_ids[$account_id] = true;
             $Account = $this->makeAccountById($account_id);
 
             if (array_key_exists('profile', $data)) {
@@ -214,6 +217,7 @@ class BSN
     private function replaceLoadedState(self $Candidate): void
     {
         $this->accounts = $Candidate->accounts;
+        $this->snapshot_account_ids = $Candidate->snapshot_account_ids;
         $this->tags = $Candidate->tags;
         $this->tag_categories = $Candidate->tag_categories;
         $this->tags_by_category_id = $Candidate->tags_by_category_id;
@@ -265,6 +269,7 @@ class BSN
     private function clearLoadedData(): void
     {
         $this->accounts = [];
+        $this->snapshot_account_ids = [];
         $this->tg_id_to_account = [];
         $this->clearLinks();
         $this->Signatures->clearSignatures();
@@ -369,6 +374,11 @@ class BSN
     public function getAccountById(string $id): ?Account
     {
         return $this->accounts[$id] ?? null;
+    }
+
+    public function hasSnapshotRecord(string $id): bool
+    {
+        return isset($this->snapshot_account_ids[$id]);
     }
 
     public function getAccountsCount(): int

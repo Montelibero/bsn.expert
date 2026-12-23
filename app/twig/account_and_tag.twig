@@ -11,6 +11,7 @@
 {% endblock %}
 
 {% block content %}
+    {% from 'components/pairing_marker.twig' import marker as pairing_marker %}
     <h1 class="title">
         {{ account_display_name }}<br>
         {{ 'account_and_tag.header'|trans }}<br>
@@ -39,17 +40,11 @@
         {% for link in links %}
             <tr>
                 <td>{{ include('account_link.twig', {data: link.contact, name: link.contact.display_name}, with_context = false) }}</td>
-                <td>{% if link.out %}◉{% else %}◯{% endif %}</td>
-                <td>{% if link.in %}◉{% else %}◯{% endif %}</td>
+                <td>{{ link.out is null ? '—' : (link.out ? '◉' : '◯') }}</td>
+                <td>{{ link.in is null ? '—' : (link.in ? '◉' : '◯') }}</td>
                 <td>
                     {% if is_pair %}
-                        {% if link.out and link.in %}
-                            🟢
-                        {% elseif is_pair_strong %}
-                            🔴
-                        {% else %}
-                            🟡
-                        {% endif %}
+                        {{ pairing_marker(link.out ? tag_pair_name : tag_name, link.out ? link.in : link.out, is_pair_strong) }}
                     {% else %}
                         ·
                     {% endif %}

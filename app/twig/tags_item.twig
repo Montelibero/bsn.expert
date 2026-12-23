@@ -25,15 +25,7 @@
         </div>
         {% endif %}
 
-        {% macro pairing_marker (pair_name, has_pair, pair_strong) %}
-                {% if has_pair %}
-                <span title="{{ 'account_page.pair.green'|trans }}: {{ pair_name }}">🟢</span>
-                {% elseif pair_strong %}
-                <span title="{{ 'account_page.pair.red'|trans }}: {{ pair_name }}">🔴</span>
-                {% else %}
-                <span title="{{ 'account_page.pair.yellow'|trans }}: {{ pair_name }}">🟡</span>
-                {% endif %}
-        {% endmacro %}
+        {% from 'components/pairing_marker.twig' import marker as pairing_marker %}
 
         {% if tag_not_found and known_tag.is_known %}
         <article class="message is-warning">
@@ -89,7 +81,7 @@
                 <tr>
                         <td>{{ include('account_link.twig', {data: link.source_account}, with_context = false) }}</td>
                         {% if tag.pair %}
-                        <td data-text="{{ link.pair_status_sort }}">{{ _self.pairing_marker(tag.pair_name, link.has_pair, tag.pair_strong) }}</td>
+                        <td data-text="{{ link.pair_status_sort }}">{{ pairing_marker(tag.pair_name, link.has_pair, tag.pair_strong) }}</td>
                         {% endif %}
                         <td>{{ include('account_link.twig', {data: link.target_account}, with_context = false) }}</td>
                 </tr>

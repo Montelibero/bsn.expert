@@ -7,6 +7,7 @@ use DI\Container;
 use MongoDB\Driver\Manager;
 use Montelibero\BSN\Account;
 use Montelibero\BSN\AccountsManager;
+use Montelibero\BSN\AssetVersions;
 use Montelibero\BSN\BSN;
 use Montelibero\BSN\ContactsManager;
 use Montelibero\BSN\CurrentContacts;
@@ -16,11 +17,16 @@ use Montelibero\BSN\Link;
 use Montelibero\BSN\MongoCacheManager;
 use Montelibero\BSN\RequestSession;
 use Montelibero\BSN\StellarTomlImageManager;
+use Montelibero\BSN\TwigExtension;
+use Montelibero\BSN\TwigPluralizeExtension;
 use Soneso\StellarSDK\Crypto\KeyPair;
 use Soneso\StellarSDK\Responses\Account\AccountResponse;
 use Soneso\StellarSDK\StellarSDK;
+use Symfony\Bridge\Twig\Extension\TranslationExtension;
+use Symfony\Component\Translation\Translator;
 use Twig\Environment;
 use Twig\Loader\ArrayLoader;
+use Twig\Loader\FilesystemLoader;
 
 error_reporting(E_ALL & ~E_DEPRECATED);
 require dirname(__DIR__) . '/vendor/autoload.php';
@@ -50,7 +56,10 @@ $Mongo = new Manager('mongodb://127.0.0.1:1', ['serverSelectionTimeoutMS' => 1])
 $Documents = new class($Mongo, 'test') extends DocumentsManager {
     public function getDocuments(?string $source = null): array { return []; }
 };
-$BSN = new BSN(new AccountsManager($Mongo, 'test'), $Documents);
+$Accounts = new class($Mongo, 'test') extends AccountsManager {
+    public function fetchUsernames(): array { return []; }
+};
+$BSN = new BSN($Accounts, $Documents);
 $Account = $BSN->makeAccountById(KeyPair::random()->getAccountId());
 $Peer = $BSN->makeAccountById(KeyPair::random()->getAccountId());
 $Other = $BSN->makeAccountById(KeyPair::random()->getAccountId());
@@ -114,6 +123,10 @@ $Images = new class($Mongo, 'test') extends StellarTomlImageManager {
 $Twig = new Environment(new ArrayLoader([
     'account_page.twig' => '{{ [balances, selected_tags_tab, income_tab_url, outcome_tab_url]|json_encode|raw }}',
 ]));
+$Translator = new Translator('en');
+$Twig->addExtension(new TwigExtension($Translator, new AssetVersions(dirname(__DIR__))));
+$Twig->addExtension(new TranslationExtension($Translator));
+$Twig->addExtension(new TwigPluralizeExtension($Translator));
 $Controller = new AccountsController($BSN, $Twig, $SDK, $Container, $User, $Contacts, $Images, $Cache, $Session);
 $read = static function (array $query, string $accept = '') use ($Controller, $Account): array {
     $_GET = $query;
@@ -175,5 +188,27 @@ checkAccountJson($read(['format' => 'json'])['multisig'] === null && $read(['for
 $GLOBALS['account_json_cache'] = [];
 $SDK->response = null;
 checkAccountJson($read(['format' => 'json'])['multisig']['thresholds']['med'] === 1, 'Horizon failure must fall back to the snapshot.');
+
+$Twig->setLoader(new FilesystemLoader(dirname(__DIR__) . '/twig'));
+$source = $Account->getId();
+$target = $Peer->getId();
+$BSN->assignTagCategory($Employer, 'work');
+$rows = [$source => ['tags' => ['Employer' => [$target]]]];
+$BSN->loadFromJson(['accounts' => $rows]);
+checkAccountJson($read(['format' => 'json'])['links']['outcome']['Employer']['links'][$target]['has_pair'] === false,
+    'The public JSON pairing flag must stay boolean.');
+$hasMarker = static function (string $id, string $marker) use ($Controller): bool {
+    $_GET = [];
+    $_SERVER['HTTP_ACCEPT'] = 'text/html';
+    return str_contains((string) $Controller->Account($id), $marker);
+};
+checkAccountJson($hasMarker($source, '❔'), 'A target outside the snapshot must show a question mark.');
+checkAccountJson($hasMarker($target, '❔'), 'Incoming links must check the recipient’s record.');
+$BSN->loadFromJson(['accounts' => $rows + [$target => []]]);
+checkAccountJson($hasMarker($source, '🔴'), 'A present record without the required tag is unconfirmed.');
+$BSN->loadFromJson(['accounts' => $rows + [$target => ['tags' => ['Employee' => [$source]]]]]);
+checkAccountJson($hasMarker($source, '🟢'), 'A matching tag must confirm the link after reload.');
+$BSN->loadFromJson(['accounts' => $rows]);
+checkAccountJson($hasMarker($source, '❔'), 'The previous snapshot must not make a missing account look present.');
 
 fwrite(STDOUT, "Account JSON regression tests passed.\n");
