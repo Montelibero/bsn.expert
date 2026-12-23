@@ -61,31 +61,26 @@ class FederationController
             ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
             SimpleRouter::response()->httpCode(501);
         } else if ($type === 'id') {
+            $q = is_string($q) ? $q : '';
             if (!$this->BSN::validateStellarAccountIdFormat($q)) {
-                print json_encode([
+                SimpleRouter::response()->httpCode(400);
+                $record = [
                     'error' => 'Wrong account id format.',
                     'account_id' => $q,
-                ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
-                SimpleRouter::response()->httpCode(400);
+                ];
+            } else if ($username = $this->BSN->makeAccountById($q)->getUsername()) {
+                $record = [
+                    'stellar_address' => $username . '*bsn.expert',
+                    'account_id' => $q,
+                ];
             } else {
-                $Account = $this->BSN->makeAccountById($q);
-                if ($username = $Account->getUsername()) {
-                    print json_encode([
-                        'stellar_address' => $username . '*bsn.expert',
-                        'account_id' => $q,
-                    ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
-                } else {
-                    print json_encode([
-                        'error' => 'Account not found',
-                        'name' => $q,
-                    ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
-                    SimpleRouter::response()->httpCode(404);
-                }
+                SimpleRouter::response()->httpCode(404);
+                $record = [
+                    'error' => 'Account not found',
+                    'name' => $q,
+                ];
             }
-            print json_encode([
-                'error' => 'Not implemented',
-            ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
-            SimpleRouter::response()->httpCode(501);
+            print json_encode($record, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
         } else if ($type === 'txid') { // returns the federation record of the sender of the transaction if known by the server.
             print json_encode([
                 'error' => 'Not implemented',

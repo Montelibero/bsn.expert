@@ -1,4 +1,8 @@
 {
   "data_timestamp": 0,
-  "accounts": {}
+  "accounts": {
+    "GARSGIZDEMRSGIZDEMRSGIZDEMRSGIZDEMRSGIZDEMRSGIZDEMRSG6NV": {
+      "balances": {"XLM": "1.0000000"}
+    }
+  }
 }

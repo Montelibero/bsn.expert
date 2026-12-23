@@ -129,6 +129,11 @@ jobs:
                 {_id: "mtla_members", version: 1, data: [], updated_at: new Date()},
                 {_id: "known_tokens", version: 1, data: [], updated_at: new Date()}
               ]);
+              db.usernames.insertOne({
+                account_id: "GARSGIZDEMRSGIZDEMRSGIZDEMRSGIZDEMRSGIZDEMRSGIZDEMRSG6NV",
+                username: "route_smoke",
+                is_current: true
+              });
               db.documents.insertOne({
                 hash: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
                 name: "CI fixture",

@@ -9,8 +9,9 @@ if ($base_url === '') {
 }
 
 $account_id = 'GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF';
+$federation_id = 'GARSGIZDEMRSGIZDEMRSGIZDEMRSGIZDEMRSGIZDEMRSGIZDEMRSG6NV';
 $checks = [
-    ['path' => '/health', 'status' => 200, 'json_status' => 'ok'],
+    ['path' => '/health', 'status' => 200, 'json_fields' => ['status' => 'ok']],
     ['path' => '/', 'status' => 200],
     ['path' => '/tools/', 'status' => 200],
     [
@@ -40,6 +41,23 @@ $checks = [
     ['path' => '/accounts/', 'status' => 200],
     ['path' => '/documents/', 'status' => 200],
     ['path' => '/tokens/?format=json', 'status' => 200, 'json' => true],
+    [
+        'path' => '/federation?type=id&q=' . $federation_id,
+        'status' => 200,
+        'json_fields' => ['stellar_address' => 'route_smoke*bsn.expert', 'account_id' => $federation_id],
+        'response_headers' => ['content-type' => 'application/json', 'access-control-allow-origin' => '*'],
+        'absent_response_headers' => ['set-cookie'],
+    ],
+    [
+        'path' => '/federation?type=id&q=' . $account_id,
+        'status' => 404,
+        'json_fields' => ['error' => 'Account not found'],
+    ],
+    [
+        'path' => '/federation?type=id&q=invalid',
+        'status' => 400,
+        'json_fields' => ['error' => 'Wrong account id format.'],
+    ],
     ['path' => '/graph', 'status' => 200],
     [
         'path' => '/api/',
@@ -355,15 +373,17 @@ foreach ($checks as $check) {
         }
     }
 
-    if (($check['json'] ?? false) || isset($check['json_status'])) {
+    if (($check['json'] ?? false) || isset($check['json_fields'])) {
         try {
             $decoded = json_decode($body, true, 512, JSON_THROW_ON_ERROR);
         } catch (JsonException $Exception) {
             $errors[] = sprintf('%s: invalid JSON: %s', $check['path'], $Exception->getMessage());
             continue;
         }
-        if (isset($check['json_status']) && ($decoded['status'] ?? null) !== $check['json_status']) {
-            $errors[] = sprintf('%s: unexpected JSON status', $check['path']);
+        foreach ($check['json_fields'] ?? [] as $name => $expected_value) {
+            if (($decoded[$name] ?? null) !== $expected_value) {
+                $errors[] = sprintf('%s: unexpected JSON field %s', $check['path'], $name);
+            }
         }
     }
 }
