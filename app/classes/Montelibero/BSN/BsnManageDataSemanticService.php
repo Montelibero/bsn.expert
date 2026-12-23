@@ -171,7 +171,7 @@ final class BsnManageDataSemanticService
 
     public static function normalizeDataEntryTagName(string $entry_name): ?string
     {
-        $tag_name = trim(explode(':', $entry_name, 2)[0]);
+        $tag_name = trim($entry_name);
         $tag_name = preg_replace('/\s*\d+\s*$/', '', $tag_name);
         if ($tag_name === null || $tag_name === '' || preg_match('/^[a-z0-9_]+$/i', $tag_name) !== 1) {
             return null;

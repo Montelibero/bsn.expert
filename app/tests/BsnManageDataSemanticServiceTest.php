@@ -59,10 +59,14 @@ $Bob = KeyPair::random()->getAccountId();
 $Service = new BsnManageDataSemanticService();
 
 assertBsnManageDataSame('Love', BsnManageDataSemanticService::normalizeDataEntryTagName('Love12'), 'A numeric BSN slot suffix must be removed.');
-assertBsnManageDataSame('PartOf', BsnManageDataSemanticService::normalizeDataEntryTagName('PartOf7:Supporter'), 'A pair suffix must not become part of the tag name.');
+assertBsnManageDataSame(null, BsnManageDataSemanticService::normalizeDataEntryTagName('PartOf7:Supporter'), 'A colon invalidates the entire tag name, even after a numeric suffix.');
 assertBsnManageDataSame(null, BsnManageDataSemanticService::normalizeDataEntryTagName('Bad tag'), 'Names outside the BSN tag grammar must stay technical data.');
 
 $Overlay = [];
+assertBsnManageDataSame([], $Service->analyzeAndApply($Source, 'Like:group', $Alice, $Overlay), 'Setting a key with a colon must not assign a tag.');
+assertBsnManageDataSame($Alice, $Overlay[$Source]['entries']['Like:group'] ?? null, 'The original data entry must still be tracked.');
+assertBsnManageDataSame([], $Service->analyzeAndApply($Source, 'Like:group', null, $Overlay), 'Deleting a key with a colon must not remove a tag.');
+
 $set = $Service->analyzeAndApply($Source, 'Love1', $Alice, $Overlay);
 assertBsnManageDataSame('set', $set[0]['kind'] ?? null, 'A valid account value must be recognized as a tag assignment.');
 assertBsnManageDataSame($Source, $set[0]['source_account_id'] ?? null, 'Semantics must use the effective operation source supplied by the caller.');
