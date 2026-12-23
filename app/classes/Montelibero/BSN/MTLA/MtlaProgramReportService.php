@@ -117,6 +117,7 @@ class MtlaProgramReportService
             $coordinators = array_values(array_filter(
                 $coordinator_candidates,
                 static fn(Account $Coordinator): bool => isset($confirmed_participant_ids[$Coordinator->getId()])
+                    && $Coordinator->getBalance('MTLAP') >= MtlaMembersService::COORDINATOR_MIN_MTLAP
             ));
 
             $item = [

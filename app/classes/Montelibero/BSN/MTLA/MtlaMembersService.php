@@ -12,6 +12,8 @@ use Montelibero\BSN\GristSyncService;
 
 class MtlaMembersService
 {
+    public const COORDINATOR_MIN_MTLAP = 2;
+
     public function __construct(
         private readonly BSN $BSN,
         private readonly GristSnapshotStore $Snapshots,
@@ -22,7 +24,7 @@ class MtlaMembersService
     public function isCoordinator(string $account_id): bool
     {
         $Account = $this->BSN->getAccountById($account_id);
-        if ($Account === null || $Account->getBalance('MTLAP') < 1) {
+        if ($Account === null || $Account->getBalance('MTLAP') < self::COORDINATOR_MIN_MTLAP) {
             return false;
         }
 

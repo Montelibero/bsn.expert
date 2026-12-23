@@ -13,6 +13,7 @@ use Montelibero\BSN\DocumentsManager;
 use Montelibero\BSN\GristSnapshotStore;
 use Montelibero\BSN\GristSyncService;
 use Montelibero\BSN\MTLA\MtlaMembersService;
+use Montelibero\BSN\MTLA\MtlaProgramReportService;
 use Montelibero\BSN\MTLA\TgMembersCache;
 use Montelibero\BSN\RequestSession;
 use Soneso\StellarSDK\Crypto\KeyPair;
@@ -88,7 +89,7 @@ $graph = ['accounts' => [
     MtlaController::MTLA_ACCOUNT => ['tags' => ['Program' => [$program]]],
     $program => ['tags' => ['ProgramCoordinator' => [$coordinator], 'MyPart' => [$coordinator]]],
     $second_program => ['tags' => ['ProgramCoordinator' => [$coordinator], 'MyPart' => [$coordinator]]],
-    $coordinator => ['balances' => ['MTLAP' => 1], 'tags' => ['PartOf' => [$program, $second_program]]],
+    $coordinator => ['balances' => ['MTLAP' => 2], 'tags' => ['PartOf' => [$program, $second_program]]],
     $other => ['balances' => ['MTLAP' => 1]],
     $member => ['balances' => ['MTLAP' => 2]],
     $former => ['balances' => ['MTLAP' => 0]],
@@ -113,6 +114,17 @@ $Service = new MtlaMembersService($BSN, $Snapshots, $Telegram);
 assertMtlaMembers(true, $Service->isCoordinator($coordinator), 'A confirmed coordinator must qualify.');
 assertMtlaMembers(false, $Service->isCoordinator($program), 'The program account must not inherit coordinator access.');
 
+$Report = (new ReflectionClass(MtlaProgramReportService::class))->newInstanceWithoutConstructor();
+(new ReflectionProperty($Report, 'BSN'))->setValue($Report, $BSN);
+assertMtlaMembers($coordinator, $Report->collectPrograms()['items'][0]['coordinator']['id'], 'A coordinator with 2 MTLAP must be listed.');
+$unverified = $graph;
+$unverified['accounts'][$coordinator]['balances']['MTLAP'] = 1;
+$BSN->loadFromJson($unverified);
+$item = $Report->collectPrograms()['items'][0];
+assertMtlaMembers(null, $item['coordinator'], 'A participant with 1 MTLAP must not be listed as coordinator.');
+assertMtlaMembers(true, $item['issues']['missing_coordinator'], 'A program without an eligible coordinator must be flagged.');
+assertMtlaMembers([$coordinator], array_column($item['participants'], 'id'), 'A participant with 1 MTLAP must stay in the program.');
+
 $invalid_graphs = [];
 $invalid_graphs['program cancelled'] = $graph;
 $invalid_graphs['program cancelled']['accounts'][MtlaController::MTLA_ACCOUNT]['tags']['Program'] = [];
@@ -131,7 +143,7 @@ foreach ($invalid_graphs as $reason => $invalid_graph) {
     assertMtlaMembers(false, $Service->isCoordinator($coordinator), 'Access must fail after ' . $reason);
 }
 $multiple = $invalid_graphs['multiple nominees including ineligible person'];
-$multiple['accounts'][$former] = ['balances' => ['MTLAP' => 1], 'tags' => ['PartOf' => [$program]]];
+$multiple['accounts'][$former] = ['balances' => ['MTLAP' => 2], 'tags' => ['PartOf' => [$program]]];
 $multiple['accounts'][$program]['tags']['MyPart'][] = $former;
 $BSN->loadFromJson($multiple);
 assertMtlaMembers(false, $Service->isCoordinator($coordinator), 'Two valid nominees must both be rejected.');
@@ -221,13 +233,15 @@ assertMtlaMembers(403, $request()[0], 'Old keys must not acquire the new scope a
 $Keys->keys['test-token']['permissions']['mtla_members'] = ['read' => false];
 assertMtlaMembers(403, $request()[0], 'A disabled read permission must fail.');
 $Keys->keys['test-token']['permissions']['mtla_members']['read'] = true;
-$BSN->loadFromJson($invalid_graphs['program cancelled']);
-$reads = $Telegram->reads;
-assertMtlaMembers(403, $request()[0], 'The next request must deny a cancelled program.');
-assertMtlaMembers($reads, $Telegram->reads, 'Revoked coordinator access must fail before reading cached memberships.');
-assertMtlaMembers(true, $Keys->keys['test-token']['permissions']['contacts']['read'], 'Other permissions must remain unchanged.');
-$BSN->loadFromJson($graph);
-assertMtlaMembers(200, $request()[0], 'Restoring coordinator status must restore the same key.');
+foreach (['loss of verification' => $unverified, 'program cancellation' => $invalid_graphs['program cancelled']] as $reason => $snapshot) {
+    $BSN->loadFromJson($snapshot);
+    $reads = $Telegram->reads;
+    assertMtlaMembers(403, $request()[0], 'The next request must be denied after ' . $reason);
+    assertMtlaMembers($reads, $Telegram->reads, 'Revoked coordinator access must fail before reading cached memberships.');
+    assertMtlaMembers(true, $Keys->keys['test-token']['permissions']['contacts']['read'], 'Other permissions must remain unchanged.');
+    $BSN->loadFromJson($graph);
+    assertMtlaMembers(200, $request()[0], 'Restoring coordinator status must restore the same key.');
+}
 $Keys->keys['test-token']['account_id'] = $other;
 $_SESSION = ['account' => ['id' => $coordinator], 'current_account_id' => $coordinator];
 assertMtlaMembers(403, $request(['current_account' => $coordinator])[0], 'Session or selected-account spoofing must not authorize an unrelated key.');
@@ -290,12 +304,18 @@ $_POST = [
 $Controller->PreferencesApi();
 assertMtlaMembers(1, $Keys->created, 'Coordinators must be able to create a members-only key.');
 assertMtlaMembers(false, in_array(true, $Keys->keys['created-1']['permissions']['contacts'], true), 'Members-only keys must not gain contacts permissions.');
-$BSN->loadFromJson($invalid_graphs['program cancelled']);
+$BSN->loadFromJson($unverified);
 $_SERVER['REQUEST_METHOD'] = 'GET';
 $html = $Controller->PreferencesApi();
 assertMtlaMembers(false, str_contains($html, 'permissions[mtla_members][read]'), 'Loss of status must hide the creation option.');
 assertMtlaMembers(true, str_contains($html, 'Участники МТЛА'), 'Saved scopes must remain visible after loss of status.');
 assertMtlaMembers(true, str_contains($html, 'После восстановления статуса'), 'The list must explain temporary suspension.');
+$_SERVER['REQUEST_METHOD'] = 'POST';
+$_POST['create_nonce'] = $Session->get('api_key_create_nonce');
+http_response_code(200);
+$Controller->PreferencesApi();
+assertMtlaMembers(403, http_response_code(), 'A coordinator with 1 MTLAP cannot request members access.');
+assertMtlaMembers(1, $Keys->created, 'No additional key may be created after verification is lost.');
 
 $normalize = new ReflectionMethod(ApiKeysManager::class, 'normalizePermissions');
 assertMtlaMembers(['read' => false], $normalize->invoke($Keys, [])['mtla_members'], 'Old keys must default to no members access.');
