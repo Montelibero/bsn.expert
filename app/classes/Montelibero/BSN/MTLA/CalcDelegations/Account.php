@@ -112,10 +112,10 @@ class Account
     public function isBrokenCouncilDelegate(?bool $new_value = null): bool
     {
         if ($new_value !== null) {
-            $this->is_broken_a_delegate = $new_value;
+            $this->is_broken_c_delegate = $new_value;
         }
 
-        return $this->is_broken_a_delegate;
+        return $this->is_broken_c_delegate;
     }
 
     private function addDelegatedCouncilBy(?Account $Account): void

@@ -59,6 +59,7 @@
       "php tests/StellarTomlNeighborsTest.php",
       "php tests/ProfileWebsiteUrlTest.php",
       "php tests/MtlaVotesAccessTest.php",
+      "php tests/MtlaDelegationsTest.php",
       "php tests/PercentPaySecurityTest.php",
       "php tests/MtlaProgramOutgoingPaymentTest.php",
       "php tests/MtlaProgramPaymentsTest.php",
