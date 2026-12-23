@@ -302,7 +302,10 @@ class CalcVoices
             foreach ($ListBrokenDelegates->asArray() as $Account) {
                 $token_power = $Account->getTokenPower();
                 $this->log(sprintf("%s\t%s", $Account->getId(), $token_power));
-                $result['broken'][] = $Account->getCouncilTree();
+                // The tree omits the edge that closes the cycle.
+                $result['broken'][] = $Account->getCouncilTree() + [
+                    'cycle_target' => $Account->getDelegateCouncilTo()->getId(),
+                ];
             }
             $this->log();
         }

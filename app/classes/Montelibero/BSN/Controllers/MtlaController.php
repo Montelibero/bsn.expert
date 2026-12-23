@@ -33,7 +33,7 @@ class MtlaController implements RefreshDataCodeInterface
         'GDUTNVJWCTJSPJEI3AWN7NRE535LAQDUEUEA37M22WGDYOLUGWKAMNFT',
         'GDRXBG5GVIUJWTAJDQE536JC5MDT5AH3MMCZIJCEGVAT2GEM2TMCROWD',
     ];
-    private const MTLA_COUNCIL_DELEGATIONS_CACHE_KEY = 'mtla_council_delegations:v1';
+    private const MTLA_COUNCIL_DELEGATIONS_CACHE_KEY = 'mtla_council_delegations:v2';
     private const MTLA_COUNCIL_DELEGATIONS_CACHE_TTL = 259200;
     private const MTLA_COUNCIL_DELEGATIONS_FRESH_SECONDS = 60;
     private const MTLA_COUNCIL_DELEGATIONS_STALE_SECONDS = 86400;
@@ -307,8 +307,6 @@ class MtlaController implements RefreshDataCodeInterface
         $council_refresh['status'] = (string) ($_GET['refresh_status'] ?? '');
 
         $data = $council_snapshot;
-        $broken = $data['broken'];
-        $this->fetchAccountData($broken, $current_signers, $data['council_candidates']);
         $delegation_tree = $data['roots'];
         $this->sortAccounts($delegation_tree);
         $this->fetchAccountData($delegation_tree, $current_signers, $data['council_candidates']);
@@ -346,6 +344,7 @@ class MtlaController implements RefreshDataCodeInterface
             'council_snapshot' => $council_snapshot,
             'council_refresh' => $council_refresh,
             'delegation_tree' => $delegation_tree,
+            'delegation_cycles' => $this->buildDelegationCycles($data['broken']),
             'show_all_delegations' => $show_all_delegations,
             'hidden_no_voice_accounts_count' => $hidden_no_voice_accounts_count,
             'show_all_delegations_url' => $this->getRefreshDataRedirectUri(['show_all' => 'yes']),
@@ -353,6 +352,44 @@ class MtlaController implements RefreshDataCodeInterface
             'council_update' => $council_update,
             'council_update_error' => $council_update_error,
         ]);
+    }
+
+    private function buildDelegationCycles(array $broken): array
+    {
+        $cycles = [];
+        foreach ($broken as $root) {
+            $accounts = [];
+            $targets = [$root['id'] => $root['cycle_target']];
+            $pending = [$root];
+            while ($node = array_pop($pending)) {
+                $accounts[$node['id']] = $this->BSN->makeAccountById($node['id'])->jsonSerialize();
+                foreach ($node['delegated'] as $child) {
+                    $targets[$child['id']] = $node['id'];
+                    $pending[] = $child;
+                }
+            }
+
+            // Follow the cycle once. The remaining edges lead into it.
+            $members = [];
+            $id = $root['id'];
+            while (isset($targets[$id])) {
+                $members[] = $accounts[$id];
+                $next = $targets[$id];
+                unset($targets[$id]);
+                $id = $next;
+            }
+            $incoming = [];
+            foreach ($targets as $from => $to) {
+                $incoming[] = ['from' => $accounts[$from], 'to' => $accounts[$to]];
+            }
+            $cycles[] = [
+                'members' => $members,
+                'incoming' => $incoming,
+                'weight' => $root['own_token_amount'] + $root['delegated_token_amount'],
+            ];
+        }
+
+        return $cycles;
     }
 
     private function fetchCouncilDelegationsSnapshot(CalcVoices $CalcVoices, bool $force_refresh): array

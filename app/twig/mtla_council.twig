@@ -23,6 +23,16 @@
         .delegation_tree .no_voice {
             opacity: 0.6;
         }
+
+        .delegation_cycles .account_name {
+            display: inline-block;
+            max-width: 100%;
+            overflow-wrap: anywhere;
+        }
+
+        .delegation_cycles li + li {
+            margin-top: 0.5rem;
+        }
     </style>
 
     <h1 class="title">{{ 'mtla_council_page.header'|trans }}</h1>
@@ -84,7 +94,40 @@
                 <a href="{{ show_all_delegations_url }}">{{ 'mtla_council_page.show_all_no_voice'|trans }}</a>
             </p>
         {% endif %}
+    {% endif %}
 
+    {% if delegation_cycles %}
+        <section class="block delegation_cycles">
+            <h2 class="title is-4">{{ 'mtla_council_page.cycles.title'|trans }}</h2>
+            <p class="block">{{ 'mtla_council_page.cycles.description'|trans }}</p>
+            {% for cycle in delegation_cycles %}
+                <div class="box">
+                    <p class="mb-2">
+                        <span class="tag is-warning is-light">{{ 'mtla_council_page.cycles.weight'|trans({'%value%': cycle.weight}) }}</span>
+                    </p>
+                    <p>
+                        {% for member in cycle.members %}
+                            {{ include('account_link.twig', {data: member}, with_context = false) }} →
+                        {% endfor %}
+                        {{ include('account_link.twig', {data: cycle.members|first}, with_context = false) }}
+                    </p>
+                    {% if cycle.incoming %}
+                        <h3 class="has-text-weight-semibold mt-3 mb-1">{{ 'mtla_council_page.cycles.incoming'|trans }}</h3>
+                        <ul>
+                            {% for edge in cycle.incoming %}
+                                <li>
+                                    {{ include('account_link.twig', {data: edge.from}, with_context = false) }} →
+                                    {{ include('account_link.twig', {data: edge.to}, with_context = false) }}
+                                </li>
+                            {% endfor %}
+                        </ul>
+                    {% endif %}
+                </div>
+            {% endfor %}
+        </section>
+    {% endif %}
+
+    {% if delegation_tree or delegation_cycles %}
         {% include 'mtla_snapshot_box.twig' with {
             snapshot: council_snapshot,
             refresh: council_refresh

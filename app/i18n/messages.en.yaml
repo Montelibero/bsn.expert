@@ -977,6 +977,11 @@ mtla_council_page:
   delegation_tree_title: Delegation tree
   delegation_tree_description: The Association has no electoral cycle. Any participant may change their preferences at any moment, and the Council will change its composition and vote weights according to those changes.
   show_all_no_voice: Show participants without a deciding vote
+  cycles:
+    title: Circular delegations
+    description: These votes go in circles and never reach a Council candidate. Each arrow points to the chosen delegate.
+    weight: "%value% MTLAP excluded"
+    incoming: Delegations leading into the loop
   account: Account
   sign: Voice weight
   update:
