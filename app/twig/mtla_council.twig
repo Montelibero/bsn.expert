@@ -102,9 +102,6 @@
             <p class="block">{{ 'mtla_council_page.cycles.description'|trans }}</p>
             {% for cycle in delegation_cycles %}
                 <div class="box">
-                    <p class="mb-2">
-                        <span class="tag is-warning is-light">{{ 'mtla_council_page.cycles.weight'|trans({'%value%': cycle.weight}) }}</span>
-                    </p>
                     <p>
                         {% for member in cycle.members %}
                             {{ include('account_link.twig', {data: member}, with_context = false) }} →

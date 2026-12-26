@@ -62,6 +62,10 @@ $candidates = (new ReflectionMethod($Calc, 'getCouncilCandidates'))->invoke($Cal
 if (array_keys($candidates) !== ['candidate'] || $candidates['candidate']['token_power'] !== 7) {
     throw new RuntimeException('Only the regular delegation should add weight to the candidate.');
 }
+$weights = array_map(static fn(array $root): int => $root['own_token_amount'] + $root['delegated_token_amount'], $snapshot['broken']);
+if ($weights !== [12, 4]) {
+    throw new RuntimeException('Cycles must retain separate totals without double counting.');
+}
 
 $Controller = (new ReflectionClass(MtlaController::class))->newInstanceWithoutConstructor();
 $BSN = (new ReflectionClass(BSN::class))->newInstanceWithoutConstructor();
@@ -73,12 +77,10 @@ if ($build->invoke($Controller, []) !== [] || count($cycles) !== 2) {
 }
 if (
     array_column($cycles[0]['members'], 'id') !== ['a', 'b', 'c']
-    || $cycles[0]['weight'] !== 12
     || array_column($cycles[1]['members'], 'id') !== ['y', 'x']
-    || $cycles[1]['weight'] !== 4
     || $cycles[1]['incoming'] !== []
 ) {
-    throw new RuntimeException('Cycles must retain their direction and separate totals without double counting.');
+    throw new RuntimeException('Cycles must retain their direction and membership.');
 }
 $incoming = [];
 foreach ($cycles[0]['incoming'] as $edge) {

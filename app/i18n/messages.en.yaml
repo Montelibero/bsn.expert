@@ -980,7 +980,6 @@ mtla_council_page:
   cycles:
     title: Circular delegations
     description: These votes go in circles and never reach a Council candidate. Each arrow points to the chosen delegate.
-    weight: "%value% MTLAP excluded"
     incoming: Delegations leading into the loop
   account: Account
   sign: Voice weight

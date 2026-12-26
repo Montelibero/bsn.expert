@@ -385,7 +385,6 @@ class MtlaController implements RefreshDataCodeInterface
             $cycles[] = [
                 'members' => $members,
                 'incoming' => $incoming,
-                'weight' => $root['own_token_amount'] + $root['delegated_token_amount'],
             ];
         }
 
