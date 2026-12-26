@@ -5,9 +5,14 @@ declare(strict_types=1);
 use GuzzleHttp\Client;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\Psr7\Response;
+use Montelibero\BSN\Account;
+use Montelibero\BSN\BSN;
 use Montelibero\BSN\Controllers\MtlaController;
+use Montelibero\BSN\CouncilSnapshot;
+use Montelibero\BSN\CurrentUser;
 use Montelibero\BSN\EurmtlReport2Config as Eurmtl;
 use Montelibero\BSN\MongoCacheManager;
+use Montelibero\BSN\RequestSession;
 use Montelibero\BSN\TFM\TfmCouncil;
 use Montelibero\BSN\TFM\TfmCouncilUpdate;
 use Montelibero\BSN\TFM\TfmDonations;
@@ -113,7 +118,7 @@ $Cache = new class extends MongoCacheManager {
     public function fetch(string $key): ?array { return $this->saved; }
     public function store(string $key, mixed $data, ?int $ttl = null, array $meta = []): array
     {
-        return $this->saved = compact('data');
+        return $this->saved = compact('data', 'ttl');
     }
 };
 $SDK = new class('https://example.invalid') extends StellarSDK {
@@ -146,6 +151,22 @@ $SDK->accounts[$b] = ['data' => ['tfm_delegate' => base64_encode($c)], 'balances
 $SDK->accounts[$c] = ['data' => [], 'balances' => [['asset_issuer' => $b] + $mtlac, ['balance' => '0'] + $mtlac]];
 $history = ['year' => ['donors' => [$b => $donor('240')]], 'stale' => false, 'checked' => $now];
 $Council = new TfmCouncil($SDK, $Cache);
+$BSN = new class extends BSN {
+    private array $accounts = [];
+    public function __construct() {}
+    public function makeAccountById(string $id): Account { return $this->accounts[$id] ??= Account::fromId($id); }
+};
+$BSN->makeAccountById($b)->addBalanceRecord('MTLAC', 1);
+$BSN->makeAccountById($c)->addBalanceRecord('MTLAP', 1);
+$User = new CurrentUser($BSN, new RequestSession(false));
+$_SESSION = ['current_account_id' => $a];
+assertTfm($Council->mainForRefresh($User, true) === null, 'Selecting a signer cannot authorize an anonymous refresh');
+foreach ([$d, TfmDonations::MAIN, $b, $c, $a] as $id) {
+    $_SESSION['account'] = ['id' => $id];
+    $allowed = in_array($id, [$a, $b, $c], true);
+    assertTfm(($Council->mainForRefresh($User, true) !== null) === $allowed, 'Manual refresh requires MTLA membership or a live Council seat');
+    assertTfm(($Council->mainForRefresh($User, false) !== null) === ($id === $a), 'Only a live signer may force refresh through the XDR route');
+}
 $SDK->accounts[$c]['data']['tfm_delegate'] = base64_encode('invalid');
 $partial = $Council->review($history, $now, $a, true);
 assertTfm(isset($partial['accounts'][TfmDonations::MAIN]['weights'][$a]) && !isset($partial['weights']) && !isset($partial['transaction']), 'Keep current signers without guessing a broken chain');
@@ -156,11 +177,19 @@ foreach ([null, $c, TfmDonations::MAIN] as $viewer) {
     assertTfm(!$review['can_update'] && !$review['transaction'], 'Visitors, candidates and master key cannot get XDR');
 }
 $review = $Council->review($history, $now, $a, true);
+assertTfm($Cache->saved['ttl'] === 3 * 86400, 'Both councils use the same three-day cache');
+assertTfm(CouncilSnapshot::withAge(['fetched_at' => time()])['is_fresh'], 'Fresh snapshot label');
+assertTfm(CouncilSnapshot::withAge(['fetched_at' => time() - 86400])['is_stale_cache'], 'Day-old snapshot label');
 assertTfm($review['accounts'][TfmDonations::MAIN] === $review['accounts'][TfmDonations::IN], 'Balances do not change council composition');
 assertTfm($Council->review($history, $now, null, false)['balance'] === '16.0000001', 'Cached balance of both accounts for visitors');
 $SDK->accounts[TfmDonations::IN]['balances'][2]['balance'] = '153.0000002';
+assertTfm($Council->review($history, $now + 3600, null, false)['balance'] === '16.0000001', 'Reading within TTL must keep the existing snapshot');
+$_SESSION['account'] = ['id' => $c];
+$manual = $Council->review($history, $now, $c, false, $Council->mainForRefresh($User, true));
+assertTfm($manual['balance'] === '166.0000001' && !$manual['can_update'] && !$manual['transaction'], 'Refresh updates both balances without granting XDR');
+$SDK->accounts[TfmDonations::IN]['balances'][2]['balance'] = '154.0000002';
 $fresh = $Council->review(['checked' => $now + 1] + $history, $now + 1, null, false);
-assertTfm($fresh['balance'] === '166.0000001', 'Balance must refresh with newer payment history, even for an existing donor');
+assertTfm($fresh['balance'] === '167.0000001', 'Balance must refresh with newer payment history, even for an existing donor');
 assertTfm($review['recent'] && $review['unilateral'] && $review['transaction'], 'Weekly and unilateral warnings must not block XDR');
 assertTfm(!str_contains(serialize($Cache->saved), $review['transaction']['xdr']), 'Never cache an XDR');
 $Tx = AbstractTransaction::fromEnvelopeBase64XdrString($review['transaction']['xdr']);
@@ -176,9 +205,13 @@ foreach ($operations as $i => $Operation) {
     }
 }
 $history['stale'] = true;
+$saved = $Cache->saved;
 assertTfm(!$Council->review($history, $now, $a, true)['transaction'], 'History gap must block XDR');
+assertTfm($Cache->saved === $saved, 'Failed payment sync must preserve the previous Council snapshot');
 $history['stale'] = false;
 $SDK->accounts[TfmDonations::MAIN]['signers'][1] = $signer($d, 2);
+$_SESSION['account'] = ['id' => $a];
+assertTfm($Council->mainForRefresh($User, true) === null, 'Cached seat must not authorize a removed signer');
 assertTfm(!$Council->review($history, $now, $a, true)['transaction'], 'Recheck removed signer against live data');
 $accounts = $review['accounts'];
 assertTfm(!TfmCouncilUpdate::changes($accounts, [], 0), 'Empty council must not clear signers');

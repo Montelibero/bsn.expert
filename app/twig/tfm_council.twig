@@ -6,7 +6,7 @@
         {% for item in paths %}
             <li>
                 {% for id in item.path %}{{ ui.account(id) }}{% if not loop.last %} → {% endif %}{% endfor %}
-                <strong>{{ ui.amount(item.amount) }} EURMTL</strong>
+                <strong>{{ ui.amount(item.amount) }}</strong>
             </li>
         {% endfor %}
     </ul>
@@ -30,8 +30,7 @@
         <p class="tfm-meta block">
             <span>{{ 'tfm.main'|trans }} {{ ui.account(main) }}</span>
             <span>{{ 'tfm.intake'|trans }} {{ ui.account(recipient) }}</span>
-            <span>{{ 'tfm.balance'|trans }} {{ ui.amount(council.balance) }} EURMTL</span>
-            <span>{{ 'tfm.as_of'|trans }} {{ council.checked|date('d.m.Y H:i', 'UTC') }} UTC</span>
+            <span>{{ 'tfm.balance'|trans }} {{ ui.amount(council.balance) }} {{ token_tag }}</span>
         </p>
         {% if council.stale and council.weights is defined %}
             <p class="notification is-warning">{{ 'tfm.outdated'|trans }}</p>
@@ -82,7 +81,7 @@
             </div>
         </details>
         {% if council.groups %}
-        <h3 class="title is-4 mb-3">{{ 'tfm.calculation'|trans }} · EURMTL</h3>
+        <h3 class="title is-4 mb-3">{{ 'tfm.calculation'|trans }}</h3>
         <table class="table is-fullwidth tfm-groups">
             <caption class="is-sr-only">{{ 'tfm.calculation'|trans }}</caption>
             <thead><tr>
@@ -115,13 +114,14 @@
                 {{ _self.paths(council.cycles) }}
             </div>
         {% endif %}
+    {% endif %}
+    {% include 'mtla_snapshot_box.twig' with {snapshot: snapshot, refresh: refresh} only %}
+    {% if council %}
         <div id="update">
             {% if council.weights and not council.stale %}
                 {% if not council.changes %}
                     <p>{{ 'tfm.no_change'|trans }}</p>
                 {% elseif council.can_update %}
-                    <h3 class="title is-4 mb-3">{{ 'tfm.update'|trans }}</h3>
-                    <p class="mb-3">{{ 'tfm.weekly'|trans }}</p>
                     {% if council.signing %}
                         <div class="tfm-grid block">
                             {% for id, account in council.accounts %}

@@ -6,6 +6,8 @@ namespace Montelibero\BSN\TFM;
 
 use Montelibero\BSN\BSN;
 use Montelibero\BSN\Controllers\MtlaController;
+use Montelibero\BSN\CouncilSnapshot;
+use Montelibero\BSN\CurrentUser;
 use Montelibero\BSN\EurmtlReport2Config as Eurmtl;
 use Montelibero\BSN\MongoCacheManager;
 use RuntimeException;
@@ -24,16 +26,34 @@ final class TfmCouncil
     ) {
     }
 
-    public function review(array $history, int $now, ?string $signer, bool $request_xdr): array
+    public function mainForRefresh(CurrentUser $User, bool $manual): ?AccountResponse
+    {
+        $signer = $User->getAccountId();
+        if ($signer === null) {
+            return null;
+        }
+        $Main = $this->account(TfmDonations::MAIN);
+        if ($manual && $User->getMemberLevel() >= 1) {
+            return $Main;
+        }
+        return isset(self::composition($Main)['weights'][$signer]) ? $Main : null;
+    }
+
+    public function review(
+        array $history,
+        int $now,
+        ?string $signer,
+        bool $request_xdr,
+        ?AccountResponse $Main = null,
+    ): array
     {
         $donors = $history['year']['donors'];
         $inputs = $this->Cache->fetch(self::CACHE_KEY)['data'] ?? null;
         $stale = $history['stale'];
         $covered = isset($inputs['balance']) && !array_diff_key($donors, $inputs['nodes']);
-        $Main = null;
-        if ($request_xdr || !$covered || $inputs['at'] < max($now - 300, $history['checked'])) {
+        if (!$covered || (!$stale && ($Main || $request_xdr || $inputs['at'] < $history['checked']))) {
             try {
-                $Main = $this->account(TfmDonations::MAIN);
+                $Main ??= $this->account(TfmDonations::MAIN);
                 $Intake = $this->account(TfmDonations::IN);
                 $balance = bcadd(
                     self::balance($Main, Eurmtl::EURMTL_CODE, Eurmtl::ISSUER),
@@ -50,7 +70,7 @@ final class TfmCouncil
                     'accounts' => $accounts,
                     'nodes' => $this->loadDelegations(array_keys($donors)),
                 ];
-                $this->Cache->store(self::CACHE_KEY, $inputs, 86400);
+                $this->Cache->store(self::CACHE_KEY, $inputs, CouncilSnapshot::TTL);
             } catch (Throwable $Error) {
                 error_log('TFM council refresh failed: ' . $Error::class);
                 if (!$covered) {

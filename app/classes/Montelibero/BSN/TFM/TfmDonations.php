@@ -8,6 +8,7 @@ use MongoDB\Driver\BulkWrite;
 use MongoDB\Driver\Manager;
 use MongoDB\Driver\Query;
 use Montelibero\BSN\BSN;
+use Montelibero\BSN\CouncilSnapshot;
 use Montelibero\BSN\EurmtlReport2Config as Eurmtl;
 use Montelibero\BSN\PaymentTransactionBuilder;
 use RuntimeException;
@@ -57,7 +58,7 @@ final class TfmDonations
                     throw new RuntimeException('Incomplete TFM archive');
                 }
             }
-            if ($refresh || $checked < $now - 300) {
+            if ($refresh || $checked <= $now - CouncilSnapshot::TTL) {
                 try {
                     [$new, $cursor] = $this->since($cursor);
                     $this->store($new, $cursor, $now, count($payments) + count($new));

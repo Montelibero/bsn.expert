@@ -3,6 +3,7 @@
 namespace Montelibero\BSN\Controllers;
 
 use Montelibero\BSN\BSN;
+use Montelibero\BSN\CouncilSnapshot;
 use Montelibero\BSN\CurrentUser;
 use Montelibero\BSN\MongoCacheManager;
 use Montelibero\BSN\MTLA\CalcDelegations\CalcVoices;
@@ -34,9 +35,6 @@ class MtlaController implements RefreshDataCodeInterface
         'GDRXBG5GVIUJWTAJDQE536JC5MDT5AH3MMCZIJCEGVAT2GEM2TMCROWD',
     ];
     private const MTLA_COUNCIL_DELEGATIONS_CACHE_KEY = 'mtla_council_delegations:v2';
-    private const MTLA_COUNCIL_DELEGATIONS_CACHE_TTL = 259200;
-    private const MTLA_COUNCIL_DELEGATIONS_FRESH_SECONDS = 60;
-    private const MTLA_COUNCIL_DELEGATIONS_STALE_SECONDS = 86400;
     private const PROGRAM_PAYMENT_MEMO = 'Time Tokens Distribution';
 
     private BSN $BSN;
@@ -397,7 +395,7 @@ class MtlaController implements RefreshDataCodeInterface
         if (!$force_refresh && is_array($cached) && $this->isValidCouncilDelegationsSnapshot($cached)) {
             $cached['from_cache'] = true;
             $cached['warning'] = null;
-            return $this->finalizeCouncilDelegationsSnapshot($cached);
+            return CouncilSnapshot::withAge($cached);
         }
 
         try {
@@ -413,15 +411,15 @@ class MtlaController implements RefreshDataCodeInterface
             $this->storeCouncilDelegationsCache($snapshot);
             $snapshot['from_cache'] = false;
             $snapshot['warning'] = null;
-            return $this->finalizeCouncilDelegationsSnapshot($snapshot);
+            return CouncilSnapshot::withAge($snapshot);
         } catch (Throwable $Exception) {
             if (is_array($cached) && $this->isValidCouncilDelegationsSnapshot($cached)) {
                 $cached['from_cache'] = true;
                 $cached['warning'] = $Exception->getMessage();
-                return $this->finalizeCouncilDelegationsSnapshot($cached);
+                return CouncilSnapshot::withAge($cached);
             }
 
-            return $this->finalizeCouncilDelegationsSnapshot([
+            return CouncilSnapshot::withAge([
                 'fetched_at' => null,
                 'broken' => [],
                 'roots' => [],
@@ -445,7 +443,7 @@ class MtlaController implements RefreshDataCodeInterface
         $this->CacheManager->store(
             self::MTLA_COUNCIL_DELEGATIONS_CACHE_KEY,
             $snapshot,
-            self::MTLA_COUNCIL_DELEGATIONS_CACHE_TTL,
+            CouncilSnapshot::TTL,
             ['scope' => 'mtla_council_delegations']
         );
     }
@@ -456,17 +454,6 @@ class MtlaController implements RefreshDataCodeInterface
             && is_array($snapshot['broken'])
             && is_array($snapshot['roots'])
             && is_array($snapshot['council_candidates']);
-    }
-
-    private function finalizeCouncilDelegationsSnapshot(array $snapshot): array
-    {
-        $fetched_at = isset($snapshot['fetched_at']) ? (int) $snapshot['fetched_at'] : 0;
-        $age = $fetched_at > 0 ? max(0, time() - $fetched_at) : null;
-        $snapshot['age_seconds'] = $age;
-        $snapshot['is_fresh'] = $age !== null && $age < self::MTLA_COUNCIL_DELEGATIONS_FRESH_SECONDS;
-        $snapshot['is_stale_cache'] = $age !== null && $age >= self::MTLA_COUNCIL_DELEGATIONS_STALE_SECONDS;
-
-        return $snapshot;
     }
 
     private function buildCurrentCouncilMembersFromBsn(): array

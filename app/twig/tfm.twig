@@ -12,10 +12,7 @@
 {%- endmacro %}
 
 {% macro amount(value) -%}
-    {%- set v = value|split_amount -%}
-    <span class="tfm-number">{{ v.int|number_format(0, '.', ' ') }}
-        {%- if v.frac_main != '' -%}<span>{{ app_locale.locale == 'ru' ? ',' : '.' }}{{ v.frac_main }}</span>{%- endif -%}
-    </span>
+    {{ include('amount.twig', {value: value}, with_context = false) }}
 {%- endmacro %}
 
 {% macro transaction(tx, signing) %}
@@ -33,6 +30,8 @@
 {% endblock %}
 
 {% block content %}
+{% set token_tag = include('token_link.twig', {token: eurmtl}, with_context = false) %}
+{% set periods = ['year', 'all'] %}
 <main class="tfm">
     <div class="block" data-transaction-scope>
         <div class="tfm-grid tfm-intro block">
@@ -47,7 +46,7 @@
                 </p>
             </div>
             <section id="donate" class="tfm-panel tfm-donate">
-                <h2 class="title is-5 mb-3" id="donate-title">{{ 'tfm.donate'|trans }} · <a href="/tokens/EURMTL-{{ issuer }}">EURMTL</a></h2>
+                <h2 class="title is-5 mb-3" id="donate-title">{{ 'tfm.donate'|trans }} {{ token_tag }}</h2>
                 <div class="tfm-amounts">
                     {% for preset in [3, 5, 10, 50] %}
                         <a class="button" href="/tfm/?amount={{ preset }}{% if current_account_param %}&amp;current_account={{ current_account_param }}{% endif %}#donate">{{ preset }}<span class="is-sr-only"> EURMTL</span></a>
@@ -70,7 +69,7 @@
             </div>
         {% elseif donation.signing %}
             <section class="tfm-panel block">
-                <h2 class="title is-4 mb-3">{{ 'tfm.donation'|trans }} · {{ _self.amount(donation.amount) }} EURMTL</h2>
+                <h2 class="title is-4 mb-3">{{ 'tfm.donation'|trans }} · {{ _self.amount(donation.amount) }} {{ token_tag }}</h2>
                 <p><strong>{{ 'tfm.source'|trans }}</strong> {{ _self.account(source) }}</p>
                 <p class="mb-2"><strong>{{ 'tools_payment.form.destination'|trans }}</strong> {{ _self.account(recipient) }}</p>
                 {{ _self.transaction(donation, donation.signing) }}
@@ -78,26 +77,29 @@
         {% endif %}
     </div>
     {% if history.stale %}
-        <p class="notification is-warning">{{ 'tfm.stale'|trans }} {{ history.checked|date('d.m.Y H:i', 'UTC') }} UTC.</p>
+        <p class="notification is-warning">{{ 'tfm.stale'|trans }}</p>
     {% endif %}
-    <div class="tfm-grid block">
-        {% for period in ['all', 'year'] %}
-            {% set stats = history[period] %}
-            <section class="tfm-total tfm-panel">
-                <div>
-                    <h2>{{ ('tfm.' ~ period)|trans }}</h2>
-                    <strong>{{ _self.amount(stats.amount) }}</strong> EURMTL
-                </div>
-                <div>{{ 'tfm.people'|trans }}<strong>{{ stats.donors|length }}</strong></div>
-                <div>{{ 'tfm.payments'|trans }}<strong>{{ stats.count }}</strong></div>
-            </section>
-        {% endfor %}
+    <div class="tfm-panel tfm-totals block">
+        <table class="table is-fullwidth">
+            <thead><tr>
+                <th scope="col">{{ 'tfm.period'|trans }}</th>
+                <th scope="col">{{ token_tag }}</th>
+                <th scope="col">{{ 'tfm.people'|trans }}</th>
+                <th scope="col">{{ 'tfm.payments'|trans }}</th>
+            </tr></thead>
+            <tbody>
+                {% for period in periods %}
+                    {% set stats = history[period] %}
+                    <tr>
+                        <th scope="row">{{ ('tfm.' ~ period)|trans }}</th>
+                        <td><strong>{{ (stats.amount|split_amount(0)).int|number_format(0, '.', ' ') }}</strong></td>
+                        <td>{{ stats.donors|length }}</td>
+                        <td>{{ stats.count }}</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
     </div>
-    <p class="tfm-caption mb-5">
-        {{ 'tfm.history_note'|trans }} {{ _self.account(recipient) }} · {{ 'tfm.history_exclusions'|trans }}
-        {% if not history.stale %}{{ 'tfm.as_of'|trans }} {{ history.checked|date('d.m.Y H:i', 'UTC') }} UTC.{% endif %}
-        <a href="#council">{{ 'tfm.council'|trans }} ↓</a>
-    </p>
     <div class="tfm-grid block">
         <section id="latest">
             <h2 class="tfm-heading title is-4">{{ 'tfm.latest'|trans }}</h2>
@@ -106,7 +108,7 @@
                 <thead><tr>
                     <th scope="col">{{ 'tfm.time'|trans }}</th>
                     <th scope="col">{{ 'tfm.donor'|trans }}</th>
-                    <th scope="col" class="has-text-right">EURMTL</th>
+                    <th scope="col" class="has-text-right">{{ token_tag }}</th>
                 </tr></thead>
                 <tbody>
                 {% for payment in history.latest %}
@@ -126,20 +128,20 @@
                 <h2 class="title is-4 mb-0">{{ 'tfm.donors'|trans }}</h2>
                 <fieldset class="tfm-period">
                     <legend class="is-sr-only">{{ 'tfm.period'|trans }}</legend>
-                    {% for period in ['all', 'year'] %}
-                        <input class="is-sr-only" type="radio" name="period" id="tfm-{{ period }}" {{ loop.first ? 'checked' }}>
+                    {% for period in periods %}
+                        <input class="is-sr-only" type="radio" name="period" id="tfm-{{ period }}"{{ loop.first ? ' checked' }}>
                         <label for="tfm-{{ period }}">{{ ('tfm.' ~ period)|trans }}</label>
                     {% endfor %}
                 </fieldset>
             </div>
-            {% for period in ['all', 'year'] %}
+            {% for period in periods %}
                 <div class="tfm-donors-{{ period }} tfm-list">
                     <table class="table is-hoverable is-fullwidth mb-0" id="donors-{{ period }}">
                         <caption class="is-sr-only">{{ 'tfm.donors'|trans }} · {{ ('tfm.' ~ period)|trans }}</caption>
                         <thead><tr>
                             <th scope="col">{{ 'tfm.donor'|trans }}</th>
                             <th scope="col" class="has-text-right">{{ 'tfm.payments'|trans }}</th>
-                            <th scope="col" class="has-text-right">EURMTL</th>
+                            <th scope="col" class="has-text-right">{{ token_tag }}</th>
                         </tr></thead>
                         <tbody>
                         {% for id, donor in history[period].donors %}
