@@ -1,0 +1,166 @@
+{% extends "page.twig" %}
+
+{% block title %}{{ 'tfm.title'|trans }}{% endblock %}
+
+{% block breadcrumbs %}
+    <li><a href="/">{{ 'common.short_name'|trans }}</a></li>
+    <li class="is-active"><a href="/tfm/" aria-current="page">TFM</a></li>
+{% endblock %}
+
+{% macro account(id) -%}
+    {{ include('account_link.twig', {data: {id: id}}, with_context = false) }}
+{%- endmacro %}
+
+{% macro amount(value) -%}
+    {%- set v = value|split_amount -%}
+    <span class="tfm-number">{{ v.int|number_format(0, '.', ' ') }}
+        {%- if v.frac_main != '' -%}<span>{{ app_locale.locale == 'ru' ? ',' : '.' }}{{ v.frac_main }}</span>{%- endif -%}
+    </span>
+{%- endmacro %}
+
+{% macro transaction(tx, signing) %}
+    <p class="tfm-meta mb-3">
+        <span>{{ 'tfm.sequence'|trans }} <strong>{{ tx.sequence }}</strong></span>
+        <span>{{ 'tfm.fee'|trans }} <strong>{{ _self.amount(tx.fee) }} XLM</strong></span>
+        <span>{{ 'tools_payment.memo.type.none'|trans }}</span>
+    </p>
+    {{ signing|raw }}
+{% endmacro %}
+
+{% block head %}
+    <meta name="color-scheme" content="light dark">
+    {% include 'tfm_styles.twig' %}
+{% endblock %}
+
+{% block content %}
+<main class="tfm">
+    <div class="block" data-transaction-scope>
+        <div class="tfm-grid tfm-intro block">
+            <div>
+                <h1 class="title mb-3">{{ 'tfm.title'|trans }}</h1>
+                <p>{{ 'tfm.intro'|trans }}</p>
+                <p class="tfm-links mt-3">
+                    <a href="https://tfm.fund/{{ app_locale.locale == 'ru' ? 'rus' : 'eng' }}/">{{ 'tfm.site'|trans }}</a>
+                    <a href="https://t.me/tfm_voice">{{ 'tfm.channel'|trans }}</a>
+                    <a href="https://monte.wiki/ru/Третий_фонд_Монтелиберо#Проекты,_поддержанные_фондом">{{ 'tfm.projects'|trans }}</a>
+                    <a href="https://monte.wiki/ru/Устав_ТФМ">{{ 'tfm.charter'|trans }}</a>
+                </p>
+            </div>
+            <section id="donate" class="tfm-panel tfm-donate">
+                <h2 class="title is-5 mb-3" id="donate-title">{{ 'tfm.donate'|trans }} · <a href="/tokens/EURMTL-{{ issuer }}">EURMTL</a></h2>
+                <div class="tfm-amounts">
+                    {% for preset in [3, 5, 10, 50] %}
+                        <a class="button" href="/tfm/?amount={{ preset }}{% if current_account_param %}&amp;current_account={{ current_account_param }}{% endif %}#donate">{{ preset }}<span class="is-sr-only"> EURMTL</span></a>
+                    {% endfor %}
+                    <form class="field has-addons" method="get" action="/tfm/#donate" aria-labelledby="donate-title" data-signing-stale-watch>
+                        {% if current_account_param %}<input type="hidden" name="current_account" value="{{ current_account_param }}">{% endif %}
+                        <div class="control is-expanded">
+                            <label class="is-sr-only" for="tfm-amount">{{ 'tfm.custom'|trans }}</label>
+                            <input class="input" type="text" inputmode="decimal" required pattern="[0-9]+([.,][0-9]{1,7})?" name="amount" id="tfm-amount" value="{{ input }}" aria-describedby="donate-notice" title="{{ 'tools_payment.form.amount_help'|trans }}">
+                        </div>
+                        <div class="control"><button type="submit" class="button is-primary">{{ 'tfm.send'|trans }}</button></div>
+                    </form>
+                </div>
+                <p class="is-size-7 mt-2" id="donate-notice">{{ 'tfm.notice'|trans }}</p>
+            </section>
+        </div>
+        {% if donation.errors %}
+            <div class="notification is-warning" role="alert">
+                {% for error in donation.errors %}<p>{{ error }}</p>{% endfor %}
+            </div>
+        {% elseif donation.signing %}
+            <section class="tfm-panel block">
+                <h2 class="title is-4 mb-3">{{ 'tfm.donation'|trans }} · {{ _self.amount(donation.amount) }} EURMTL</h2>
+                <p><strong>{{ 'tfm.source'|trans }}</strong> {{ _self.account(source) }}</p>
+                <p class="mb-2"><strong>{{ 'tools_payment.form.destination'|trans }}</strong> {{ _self.account(recipient) }}</p>
+                {{ _self.transaction(donation, donation.signing) }}
+            </section>
+        {% endif %}
+    </div>
+    {% if history.stale %}
+        <p class="notification is-warning">{{ 'tfm.stale'|trans }} {{ history.checked|date('d.m.Y H:i', 'UTC') }} UTC.</p>
+    {% endif %}
+    <div class="tfm-grid block">
+        {% for period in ['all', 'year'] %}
+            {% set stats = history[period] %}
+            <section class="tfm-total tfm-panel">
+                <div>
+                    <h2>{{ ('tfm.' ~ period)|trans }}</h2>
+                    <strong>{{ _self.amount(stats.amount) }}</strong> EURMTL
+                </div>
+                <div>{{ 'tfm.people'|trans }}<strong>{{ stats.donors|length }}</strong></div>
+                <div>{{ 'tfm.payments'|trans }}<strong>{{ stats.count }}</strong></div>
+            </section>
+        {% endfor %}
+    </div>
+    <p class="tfm-caption mb-5">
+        {{ 'tfm.history_note'|trans }} {{ _self.account(recipient) }} · {{ 'tfm.history_exclusions'|trans }}
+        {% if not history.stale %}{{ 'tfm.as_of'|trans }} {{ history.checked|date('d.m.Y H:i', 'UTC') }} UTC.{% endif %}
+        <a href="#council">{{ 'tfm.council'|trans }} ↓</a>
+    </p>
+    <div class="tfm-grid block">
+        <section id="latest">
+            <h2 class="tfm-heading title is-4">{{ 'tfm.latest'|trans }}</h2>
+            <table class="table is-fullwidth is-hoverable">
+                <caption class="is-sr-only">{{ 'tfm.latest'|trans }}</caption>
+                <thead><tr>
+                    <th scope="col">{{ 'tfm.time'|trans }}</th>
+                    <th scope="col">{{ 'tfm.donor'|trans }}</th>
+                    <th scope="col" class="has-text-right">EURMTL</th>
+                </tr></thead>
+                <tbody>
+                {% for payment in history.latest %}
+                    <tr>
+                        <td><a href="{{ payment.url }}" title="{{ 'tfm.payment_link'|trans }}" target="_blank" rel="noopener noreferrer">
+                            <time datetime="{{ payment.at|date('c', 'UTC') }}">{{ payment.at|date('d.m.Y', 'UTC') }} <span>{{ payment.at|date('H:i', 'UTC') }} ↗</span></time>
+                        </a></td>
+                        <td>{{ _self.account(payment.source) }}</td>
+                        <td class="has-text-right">{{ _self.amount(payment.amount) }}</td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </section>
+        <section id="donors">
+            <div class="tfm-heading">
+                <h2 class="title is-4 mb-0">{{ 'tfm.donors'|trans }}</h2>
+                <fieldset class="tfm-period">
+                    <legend class="is-sr-only">{{ 'tfm.period'|trans }}</legend>
+                    {% for period in ['all', 'year'] %}
+                        <input class="is-sr-only" type="radio" name="period" id="tfm-{{ period }}" {{ loop.first ? 'checked' }}>
+                        <label for="tfm-{{ period }}">{{ ('tfm.' ~ period)|trans }}</label>
+                    {% endfor %}
+                </fieldset>
+            </div>
+            {% for period in ['all', 'year'] %}
+                <div class="tfm-donors-{{ period }} tfm-list">
+                    <table class="table is-hoverable is-fullwidth mb-0" id="donors-{{ period }}">
+                        <caption class="is-sr-only">{{ 'tfm.donors'|trans }} · {{ ('tfm.' ~ period)|trans }}</caption>
+                        <thead><tr>
+                            <th scope="col">{{ 'tfm.donor'|trans }}</th>
+                            <th scope="col" class="has-text-right">{{ 'tfm.payments'|trans }}</th>
+                            <th scope="col" class="has-text-right">EURMTL</th>
+                        </tr></thead>
+                        <tbody>
+                        {% for id, donor in history[period].donors %}
+                            <tr>
+                                <th scope="row">{{ _self.account(id) }}</th>
+                                <td class="has-text-right">{{ donor.count }}</td>
+                                <td class="has-text-right">{{ _self.amount(donor.amount) }}</td>
+                            </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                    {% if history[period].donors|length > 15 %}
+                        <label class="tfm-expand checkbox">
+                            <input type="checkbox" aria-controls="donors-{{ period }}">
+                            {{ 'tfm.show_all'|trans({'%total%': history[period].donors|length}) }}
+                        </label>
+                    {% endif %}
+                </div>
+            {% endfor %}
+        </section>
+    </div>
+    {% include 'tfm_council.twig' %}
+</main>
+{% endblock %}

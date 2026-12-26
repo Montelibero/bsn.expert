@@ -1,0 +1,159 @@
+{% import 'tfm.twig' as ui %}
+
+{% macro paths(paths) %}
+    {% import 'tfm.twig' as ui %}
+    <ul class="tfm-paths">
+        {% for item in paths %}
+            <li>
+                {% for id in item.path %}{{ ui.account(id) }}{% if not loop.last %} → {% endif %}{% endfor %}
+                <strong>{{ ui.amount(item.amount) }} EURMTL</strong>
+            </li>
+        {% endfor %}
+    </ul>
+{% endmacro %}
+
+{% macro warning(council) %}
+    {% import 'tfm.twig' as ui %}
+    <div class="notification is-danger mt-3 p-4">
+        <strong><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> {{ 'tfm.solo'|trans }}</strong>
+        <p>{{ ui.account(council.weights|keys|first) }} {{ 'tfm.solo_detail'|trans }}</p>
+    </div>
+{% endmacro %}
+
+<section id="council">
+    <h2 class="title is-3">{{ 'tfm.council'|trans }}</h2>
+    {% if not council %}
+        <p class="notification is-warning">{{ 'tfm.unavailable'|trans }}</p>
+    {% else %}
+        {% set current = council.accounts[main] %}
+        {% set same = current == council.accounts[recipient] %}
+        <p class="tfm-meta block">
+            <span>{{ 'tfm.main'|trans }} {{ ui.account(main) }}</span>
+            <span>{{ 'tfm.intake'|trans }} {{ ui.account(recipient) }}</span>
+            <span>{{ 'tfm.balance'|trans }} {{ ui.amount(council.balance) }} EURMTL</span>
+            <span>{{ 'tfm.as_of'|trans }} {{ council.checked|date('d.m.Y H:i', 'UTC') }} UTC</span>
+        </p>
+        {% if council.stale and council.weights is defined %}
+            <p class="notification is-warning">{{ 'tfm.outdated'|trans }}</p>
+        {% endif %}
+        <div class="tfm-grid block">
+            <section class="tfm-panel">
+                <h3 class="title is-5 mb-3">{{ 'tfm.current'|trans }}{% if same %} · {{ current.weights|length }}{% endif %}</h3>
+                {% for id, account in council.accounts %}
+                    {% if not same or loop.first %}
+                        <p class="mb-2">
+                            {{ (same ? 'tfm.both' : (id == main ? 'tfm.main' : 'tfm.intake'))|trans }} ·
+                            {{ 'tfm.required'|trans }} <strong>{{ account.thresholds[2] }} {{ 'tfm.of'|trans }} {{ account.total }}</strong>
+                        </p>
+                        {% if account.master or account.thresholds|first != account.thresholds[2] or account.thresholds[1] != account.thresholds[2] %}
+                            <p>{{ 'tfm.master'|trans }} {{ account.master }} · {{ 'tfm.thresholds'|trans }} {{ account.thresholds|join(' / ') }}</p>
+                        {% endif %}
+                        <ul class="tfm-members">
+                            {% for key, weight in account.weights %}
+                                <li><strong class="tag is-info">{{ weight }}</strong> {{ ui.account(key) }}</li>
+                            {% endfor %}
+                        </ul>
+                    {% endif %}
+                {% endfor %}
+            </section>
+            <section class="tfm-panel">
+                <h3 class="title is-5 mb-3">{{ 'tfm.calculated'|trans }}{% if council.weights is defined %} · {{ council.weights|length }}{% endif %}</h3>
+                {% if council.weights %}
+                    <p class="mb-2">{{ 'tfm.both'|trans }} · {{ 'tfm.required'|trans }} <strong>{{ council.threshold }} {{ 'tfm.of'|trans }} {{ council.total }}</strong></p>
+                    <ul class="tfm-members">
+                        {% for key, weight in council.weights %}
+                            <li><strong class="tag is-primary">{{ weight }}</strong> {{ ui.account(key) }}</li>
+                        {% endfor %}
+                    </ul>
+                    {% if council.unilateral %}{{ _self.warning(council) }}{% endif %}
+                {% elseif council.weights is not defined %}
+                    <p class="notification is-warning">{{ 'tfm.incomplete'|trans }}</p>
+                {% else %}
+                    <p>{{ 'tfm.no_candidates'|trans }}</p>
+                {% endif %}
+            </section>
+        </div>
+        <details class="block">
+            <summary>{{ 'tfm.rules'|trans }}</summary>
+            <div class="content mt-2">
+                <p>{{ 'tfm.rules_delegation'|trans }}</p>
+                <p>{{ 'tfm.rules_order'|trans }}</p>
+                <p>{{ 'tfm.rules_weight'|trans }}</p>
+            </div>
+        </details>
+        {% if council.groups %}
+        <h3 class="title is-4 mb-3">{{ 'tfm.calculation'|trans }} · EURMTL</h3>
+        <table class="table is-fullwidth tfm-groups">
+            <caption class="is-sr-only">{{ 'tfm.calculation'|trans }}</caption>
+            <thead><tr>
+                {% for col in ['candidate', 'own', 'delegated', 'amount', 'last', 'weight', 'status'] %}
+                    <th scope="col">{{ ('tfm.' ~ col)|trans }}</th>
+                {% endfor %}
+            </tr></thead>
+            {% for id, group in council.groups %}
+                <tbody>
+                    <tr>
+                        <th scope="row">{{ ui.account(id) }}</th>
+                        {% for col in ['own', 'delegated', 'amount'] %}
+                            <td data-label="{{ ('tfm.' ~ col)|trans }}">{{ ui.amount(group[col]) }}</td>
+                        {% endfor %}
+                        <td data-label="{{ 'tfm.last'|trans }}"><time datetime="{{ group.last|date('c', 'UTC') }}">{{ group.last|date('d.m.Y', 'UTC') }}</time></td>
+                        <td data-label="{{ 'tfm.weight'|trans }}"><span>{{ current.weights[id]|default(0) }} → <strong>{{ group.weight }}</strong></span></td>
+                        <td data-label="{{ 'tfm.status'|trans }}">
+                            {% for reason in group.reasons %}{{ ('tfm.' ~ reason)|trans }}{% if not loop.last %}<br>{% endif %}
+                            {% else %}<span class="tag is-primary">{{ 'tfm.elected'|trans }}</span>{% endfor %}
+                        </td>
+                    </tr>
+                    {% if group.paths %}<tr class="tfm-details"><td colspan="7">{{ _self.paths(group.paths) }}</td></tr>{% endif %}
+                </tbody>
+            {% endfor %}
+        </table>
+        {% endif %}
+        {% if council.cycles %}
+            <div class="notification is-warning">
+                <strong>{{ 'tfm.cycles'|trans }}</strong>
+                {{ _self.paths(council.cycles) }}
+            </div>
+        {% endif %}
+        <div id="update">
+            {% if council.weights and not council.stale %}
+                {% if not council.changes %}
+                    <p>{{ 'tfm.no_change'|trans }}</p>
+                {% elseif council.can_update %}
+                    <h3 class="title is-4 mb-3">{{ 'tfm.update'|trans }}</h3>
+                    <p class="mb-3">{{ 'tfm.weekly'|trans }}</p>
+                    {% if council.signing %}
+                        <div class="tfm-grid block">
+                            {% for id, account in council.accounts %}
+                                <div class="tfm-panel">
+                                    <h4 class="title is-5 mb-3">{{ (id == main ? 'tfm.main' : 'tfm.intake')|trans }}</h4>
+                                    {% set changes = council.changes[id] %}
+                                    {% if changes %}
+                                        {% for key, change in changes.signers %}
+                                            <p>{{ ui.account(key) }} · {{ change.old }} → <strong>{{ change.new }}</strong></p>
+                                        {% endfor %}
+                                        {% if changes.options %}
+                                            <p>{{ 'tfm.thresholds'|trans }} {{ account.thresholds|join(' / ') }} → <strong>{{ [council.threshold, council.threshold, council.threshold]|join(' / ') }}</strong></p>
+                                            {% if account.master %}<p>{{ 'tfm.master'|trans }} {{ account.master }} → <strong>0</strong></p>{% endif %}
+                                        {% endif %}
+                                    {% else %}{{ 'tfm.unchanged'|trans }}{% endif %}
+                                </div>
+                            {% endfor %}
+                        </div>
+                        {% if council.recent is not same as(false) %}
+                            <p class="notification is-warning">{{ (council.recent ? 'tfm.recent' : 'tfm.unconfirmed')|trans }}</p>
+                        {% endif %}
+                        {% if council.unilateral %}{{ _self.warning(council) }}{% endif %}
+                        <p class="mb-2">{{ 'tfm.source'|trans }} {{ ui.account(main) }} · {{ 'tfm.operations'|trans }} {{ council.transaction.operations }}</p>
+                        {{ ui.transaction(council.transaction, council.signing) }}
+                    {% else %}
+                        {% if requested %}<p class="notification is-warning">{{ 'tfm.update_failed'|trans }}</p>{% endif %}
+                        <a class="button is-primary" href="/tfm/?council=xdr#update">{{ 'tfm.get_xdr'|trans }}</a>
+                    {% endif %}
+                {% else %}
+                    <p class="tfm-caption">{{ 'tfm.members_only'|trans }}</p>
+                {% endif %}
+            {% endif %}
+        </div>
+    {% endif %}
+</section>

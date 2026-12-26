@@ -15,6 +15,7 @@ use Montelibero\BSN\Controllers\McpController;
 use Montelibero\BSN\Controllers\SearchController;
 use Montelibero\BSN\Controllers\SignController;
 use Montelibero\BSN\Controllers\SingleAccountEditTagsController;
+use Montelibero\BSN\Controllers\TfmController;
 use Montelibero\BSN\Controllers\TransactionsController;
 use Montelibero\BSN\Controllers\WhoAreYouController;
 use Montelibero\BSN\RequestSession;
@@ -76,6 +77,9 @@ class RootRoutes
         });
         SimpleRouter::group(['prefix' => '/mtla'], function () use ($Container) {
             MtlaRouter::register($Container);
+        });
+        SimpleRouter::get('/tfm/', function () use ($Container) {
+            return $Container->get(TfmController::class)->index();
         });
         SimpleRouter::group(['prefix' => '/contacts'], function () use ($Container) {
             ContactsRouter::register($Container);

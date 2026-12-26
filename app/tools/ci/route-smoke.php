@@ -13,6 +13,25 @@ $federation_id = 'GARSGIZDEMRSGIZDEMRSGIZDEMRSGIZDEMRSGIZDEMRSGIZDEMRSG6NV';
 $checks = [
     ['path' => '/health', 'status' => 200, 'json_fields' => ['status' => 'ok']],
     ['path' => '/', 'status' => 200],
+    [
+        'path' => '/tfm/',
+        'status' => 200,
+        'body_contains' => 'id="tfm-amount" value="100"',
+        'absent_response_headers' => ['set-cookie'],
+    ],
+    [
+        'path' => '/tfm/?amount=3%2C25',
+        'status' => 302,
+        'location' => '/who_are_you?return_to=' . rawurlencode('/tfm/?amount=3%2C25#donate'),
+        'absent_response_headers' => ['set-cookie'],
+    ],
+    [
+        'path' => '/tfm/?council=xdr',
+        'status' => 200,
+        'response_headers' => ['cache-control' => 'private, no-store'],
+        'body_not_contains' => 'name="xdr"',
+        'absent_response_headers' => ['set-cookie'],
+    ],
     ['path' => '/tools/', 'status' => 200],
     [
         'path' => '/tools/payment',

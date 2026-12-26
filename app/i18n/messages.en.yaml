@@ -964,6 +964,84 @@ mtla_participants_page:
       description: >
         These are significant corporate donors of the Association. Their authorized representatives may participate in Council work with an advisory voice, and they deserve explicit appreciation for that.
 
+tfm:
+  title: Third Fund of Montelibero
+  short: TFM
+  intro: TFM is the community fund. We pool donations to support projects that benefit the Montelibero movement. The Fund Council decides which projects to back.
+  site: Fund website
+  projects: Supported projects (wiki)
+  channel: Reports on Telegram
+  charter: Charter
+  donate: Support the fund
+  send: Donate
+  custom: Custom amount in EURMTL
+  notice: Choose an amount or enter your own. You’ll review and sign the transfer next.
+  internal: Choose an account outside the fund to donate.
+  donation: Donation to TFM
+  source: Sender
+  sequence: Sequence number
+  fee: Maximum fee
+  operations: Operations
+  all: All time
+  year: Last 365 days
+  people: Donors
+  payments: Payments
+  latest: Latest 15 donations
+  time: Date, UTC
+  donor: Donor
+  donors: Donors
+  show_all: Show all donors (%total%)
+  period: Period
+  payment_link: View transaction on StellarExpert
+  history_note: Includes direct EURMTL payments to
+  history_exclusions: Transfers between fund accounts are excluded.
+  as_of: Checked
+  stale: Continuity of payment history could not be verified. Last checked
+  council: TFM Council
+  current: Current members
+  calculated: Calculated members
+  required: Threshold
+  of: of
+  main: Main account
+  intake: Donation account
+  balance: Combined balance
+  both: Both accounts
+  master: Master key weight
+  thresholds: Signing thresholds
+  solo: A single signature will suffice
+  solo_detail: will be able to move funds and change signers on both fund accounts without any other signatures.
+  no_candidates: No eligible candidates. The Council cannot be updated.
+  unavailable: Could not verify the Council and delegations. XDR is unavailable.
+  incomplete: Some delegations or account statuses could not be verified. Calculation and XDR are temporarily unavailable.
+  outdated: This calculation uses incomplete or outdated data. XDR is temporarily unavailable.
+  rules: How votes are calculated
+  rules_delegation: Contributions over 365 days follow the tfm_delegate chain to the final delegate. One donation from the group in the last 90 days is enough to qualify as active. MTLAC holders can delegate but cannot sit on the Council.
+  rules_order: Up to 10 candidates qualify, ranked by total amount. If amounts are equal, the group with the earlier last donation ranks higher.
+  rules_weight: The first 120 EURMTL earns one vote. Each doubling adds one vote. The signing threshold is two thirds of total votes, rounded up.
+  calculation: Donations and delegations
+  candidate: Delegate or donor
+  own: Own
+  delegated: Delegated
+  amount: Total
+  last: Last donation
+  weight: Weight
+  status: Result
+  elected: Eligible
+  inactive: No donations in 90 days
+  small: Below 120 EURMTL
+  corporate: MTLAC holder
+  limit: Outside the top 10
+  cycles: Cyclic delegations with no votes
+  update: TFM Council update
+  get_xdr: Get update XDR
+  no_change: Both accounts already match the calculated signers and thresholds.
+  members_only: Current signers of the main TFM account can get the XDR after signing in.
+  unchanged: No changes
+  weekly: The charter allows recalculating weights at most once a week.
+  recent: Weights or thresholds changed less than seven days ago. The Council decides whether to update again.
+  unconfirmed: Could not verify the last update date. Check it before signing.
+  update_failed: Could not prepare the XDR. Try calculating again.
+
 mtla_council_page:
   header: Council of Montelibero Association
   header_current: Current Council Members

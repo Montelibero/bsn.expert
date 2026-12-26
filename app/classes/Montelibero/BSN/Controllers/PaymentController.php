@@ -17,6 +17,7 @@ use Montelibero\BSN\TokenLabelFormatter;
 use Pecee\SimpleRouter\SimpleRouter;
 use Soneso\StellarSDK\Asset;
 use Soneso\StellarSDK\AssetTypeCreditAlphanum;
+use Soneso\StellarSDK\Memo;
 use Soneso\StellarSDK\Responses\Account\AccountBalanceResponse;
 use Soneso\StellarSDK\Responses\Account\AccountResponse;
 use Soneso\StellarSDK\StellarSDK;
@@ -160,6 +161,40 @@ final class PaymentController
             'preview' => $preview,
             'signing_form' => $signing_form,
         ]);
+    }
+
+    /** Use the payment tool's balance, fee and destination checks for a fixed-asset transfer. */
+    public function prepareCreditPayment(string $source, string $destination, AssetTypeCreditAlphanum $Asset, string $amount): array
+    {
+        $Account = $this->Stellar->requestAccount($source);
+        $asset = $Asset->getCode() . '-' . $Asset->getIssuer();
+        $Balance = $this->findBalance($Account, $asset);
+        $issuing = $source === $Asset->getIssuer();
+        if (!$issuing && (!$Balance || $Balance->getIsAuthorized() === false)) {
+            return ['errors' => [$this->Translator->trans('tools_payment.errors.invalid_asset')]];
+        }
+        $tokens = [
+            'XLM' => ['available' => $this->ReserveCalculator->calculateAvailableXlm($Account)],
+            $asset => [
+                'asset' => $Asset,
+                'code' => $Asset->getCode(),
+                'available_unlimited' => $issuing,
+                'available' => $issuing ? null : bcsub($Balance->getBalance(), $Balance->getSellingLiabilities() ?? '0', self::SCALE),
+            ],
+        ];
+        $errors = $row_errors = [];
+        $prepared = $this->preparePayments($Account, $tokens, [
+            compact('destination', 'asset', 'amount') + ['invalid' => false],
+        ], $row_errors, $errors);
+        if (!$prepared) {
+            return ['errors' => array_merge($errors, $row_errors[0] ?? [])];
+        }
+
+        return [
+            'sequence' => (string) $Account->getIncrementedSequenceNumber(),
+            'fee' => PaymentTransactionBuilder::maxFeeXlm(1),
+            'xdr' => $this->TransactionBuilder->build($Account, $prepared['operations'], Memo::none()),
+        ];
     }
 
     /**

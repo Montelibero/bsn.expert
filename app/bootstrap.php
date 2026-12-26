@@ -92,6 +92,7 @@ use Montelibero\BSN\Telegram\TelegramUsageAggregator;
 use Montelibero\BSN\Telegram\TelegramUsageStore;
 use Montelibero\BSN\Telegram\TelegramWebhookAccess;
 use Montelibero\BSN\Telegram\TelegramWebhookController;
+use Montelibero\BSN\TFM\TfmDonations;
 use Montelibero\BSN\TransactionConsolidationStore;
 use Montelibero\BSN\TwigExtension;
 use Montelibero\BSN\TwigPluralizeExtension;
@@ -246,6 +247,7 @@ $ContainerBuilder->addDefinitions([
     BSN::class => $BSN,
     Memcached::class => $Memcached,
     Manager::class => $MongoManager,
+    TfmDonations::class => autowire()->constructorParameter('database', $_ENV['MONGO_BASENAME']),
     AccountsManager::class => $AccountsManager,
     ContactsManager::class => $ContactsManager,
     DocumentsManager::class => $DocumentsManager,
